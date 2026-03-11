@@ -12,9 +12,12 @@ export function useAutoSave() {
   const { branches } = useBranchStore();
   const { profile } = useOnboardingStore();
   const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const isSavingRef = useRef(false);
 
   const save = useCallback(async () => {
+    if (isSavingRef.current) return;
     if (!user || !profile?.birthYear || nodes.length === 0) return;
+    isSavingRef.current = true;
 
     try {
       const res = await fetch('/api/lifemap', {
@@ -28,14 +31,18 @@ export function useAutoSave() {
           branches,
         }),
       });
-      if (res.ok) {
-        const data = await res.json();
-        if (data.lifeMapId && data.lifeMapId !== lifeMapId) {
-          setLifeMapId(data.lifeMapId);
-        }
+      if (!res.ok) {
+        console.error('[auto-save] server error:', res.status, await res.text());
+        return;
+      }
+      const data = await res.json();
+      if (data.lifeMapId && data.lifeMapId !== lifeMapId) {
+        setLifeMapId(data.lifeMapId);
       }
     } catch (e) {
       console.error('[auto-save] failed:', e);
+    } finally {
+      isSavingRef.current = false;
     }
   }, [user, lifeMapId, profile, nodes, connections, branches, setLifeMapId]);
 
