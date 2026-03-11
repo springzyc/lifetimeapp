@@ -16,6 +16,7 @@ import AuthModal from '@/components/ui/AuthModal';
 import { useLifeMapStore } from '@/store/useLifeMapStore';
 import { useOnboardingStore } from '@/store/useOnboardingStore';
 import { useAutoSave } from '@/hooks/useAutoSave';
+import { useRestoreMap } from '@/hooks/useRestoreMap';
 
 const LifeMapCanvas = dynamic(
   () =>
@@ -34,6 +35,7 @@ const LifeMapCanvas = dynamic(
 
 export default function HomePage() {
   useAutoSave();
+  useRestoreMap();
   const locale = useLocale();
   const t = useTranslations();
   const nodes = useLifeMapStore((s) => s.nodes);
