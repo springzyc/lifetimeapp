@@ -1,0 +1,71 @@
+import Dysmsapi from '@alicloud/dysmsapi20170525';
+import { SendSmsRequest } from '@alicloud/dysmsapi20170525';
+import { $OpenApiUtil } from '@alicloud/openapi-core';
+import { prisma } from '@/lib/db';
+
+function createClient(): Dysmsapi {
+  const config = new $OpenApiUtil.Config({
+    accessKeyId: process.env.ALIYUN_ACCESS_KEY_ID!,
+    accessKeySecret: process.env.ALIYUN_ACCESS_KEY_SECRET!,
+  });
+  config.endpoint = 'dysmsapi.aliyuncs.com';
+  return new Dysmsapi(config);
+}
+
+function generateOtp(): string {
+  return String(Math.floor(100000 + Math.random() * 900000));
+}
+
+export async function sendOtp(phone: string): Promise<{ ok: boolean; error?: string }> {
+  // Rate-limit: max 1 OTP per minute per phone
+  const recent = await prisma.otpCode.findFirst({
+    where: {
+      phone,
+      createdAt: { gt: new Date(Date.now() - 60_000) },
+    },
+  });
+  if (recent) return { ok: false, error: '请60秒后再试' };
+
+  const code = generateOtp();
+  const expiresAt = new Date(Date.now() + 5 * 60_000);
+
+  await prisma.otpCode.create({ data: { phone, code, expiresAt } });
+
+  if (process.env.NODE_ENV === 'development') {
+    console.log(`[SMS-DEV] OTP for ${phone}: ${code}`);
+    return { ok: true };
+  }
+
+  try {
+    const client = createClient();
+    const req = new SendSmsRequest({
+      phoneNumbers: phone,
+      signName: process.env.ALIYUN_SMS_SIGN_NAME!,
+      templateCode: process.env.ALIYUN_SMS_TEMPLATE_CODE!,
+      templateParam: JSON.stringify({ code }),
+    });
+    const res = await client.sendSms(req);
+    if (res.body?.code !== 'OK') {
+      return { ok: false, error: res.body?.message ?? '短信发送失败' };
+    }
+    return { ok: true };
+  } catch (e) {
+    console.error('[sms] aliyun error:', e);
+    return { ok: false, error: '短信发送失败' };
+  }
+}
+
+export async function verifyOtp(phone: string, code: string): Promise<boolean> {
+  const otp = await prisma.otpCode.findFirst({
+    where: {
+      phone,
+      code,
+      used: false,
+      expiresAt: { gt: new Date() },
+    },
+    orderBy: { createdAt: 'desc' },
+  });
+  if (!otp) return false;
+  await prisma.otpCode.update({ where: { id: otp.id }, data: { used: true } });
+  return true;
+}
