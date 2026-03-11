@@ -16,7 +16,7 @@ function generateOtp(): string {
   return String(Math.floor(100000 + Math.random() * 900000));
 }
 
-export async function sendOtp(phone: string): Promise<{ ok: boolean; error?: string }> {
+export async function sendOtp(phone: string): Promise<{ ok: boolean; code?: string; error?: string }> {
   // Rate-limit: max 1 OTP per minute per phone
   const recent = await prisma.otpCode.findFirst({
     where: {
@@ -33,7 +33,7 @@ export async function sendOtp(phone: string): Promise<{ ok: boolean; error?: str
 
   if (process.env.NODE_ENV === 'development') {
     console.log(`[SMS-DEV] OTP for ${phone}: ${code}`);
-    return { ok: true };
+    return { ok: true, code };
   }
 
   try {

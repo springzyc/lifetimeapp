@@ -223,6 +223,8 @@ function PhonePanel({ onSuccess }: PhonePanelProps) {
       }
       setOtpSent(true);
       setCountdown(60);
+      // Dev mode: auto-fill OTP for testing
+      if (data.devCode) setCode(data.devCode);
     } catch {
       if (!isMounted.current) return;
       setError('网络错误，请重试');

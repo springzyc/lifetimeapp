@@ -19,5 +19,10 @@ export async function POST(req: NextRequest) {
   if (!result.ok) {
     return NextResponse.json({ error: result.error }, { status: 429 });
   }
-  return NextResponse.json({ ok: true });
+  // In development, return the OTP code directly for easy testing
+  return NextResponse.json(
+    process.env.NODE_ENV === 'development'
+      ? { ok: true, devCode: result.code }
+      : { ok: true }
+  );
 }
