@@ -1,0 +1,146 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+model User {
+  id           String    @id @default(cuid())
+  email        String?   @unique
+  phone        String?   @unique
+  passwordHash String?   @map("password_hash")
+  createdAt    DateTime  @default(now()) @map("created_at")
+  updatedAt    DateTime  @updatedAt @map("updated_at")
+  lifeMaps     LifeMap[]
+
+  @@map("users")
+}
+
+model LifeMap {
+  id            String       @id @default(cuid())
+  userId        String       @map("user_id")
+  birthYear     Int          @map("birth_year")
+  birthCity     String       @map("birth_city")
+  birthCityEn   String       @map("birth_city_en")
+  currentCity   String       @map("current_city")
+  currentCityEn String       @map("current_city_en")
+  locale        String       @default("zh")
+  createdAt     DateTime     @default(now()) @map("created_at")
+  updatedAt     DateTime     @updatedAt @map("updated_at")
+  user          User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+  eraNodes      EraNode[]
+  connections   Connection[]
+  memories      Memory[]
+  branches      Branch[]
+
+  @@map("life_maps")
+}
+
+model EraNode {
+  id            String   @id @default(cuid())
+  lifeMapId     String   @map("life_map_id")
+  externalId    String   @map("external_id")
+  title         String
+  titleEn       String   @map("title_en")
+  description   String
+  descriptionEn String   @map("description_en")
+  year          Int
+  userAge       Int      @map("user_age")
+  city          String
+  cityEn        String   @map("city_en")
+  lat           Float
+  lng           Float
+  category      String
+  importance    Int
+  emotionalTone String   @map("emotional_tone")
+  isUserAdded   Boolean  @default(false) @map("is_user_added")
+  createdAt     DateTime @default(now()) @map("created_at")
+  lifeMap       LifeMap  @relation(fields: [lifeMapId], references: [id], onDelete: Cascade)
+
+  @@map("era_nodes")
+}
+
+model Connection {
+  id         String  @id @default(cuid())
+  lifeMapId  String  @map("life_map_id")
+  externalId String  @map("external_id")
+  fromNodeId String  @map("from_node_id")
+  toNodeId   String  @map("to_node_id")
+  type       String
+  strength   Float
+  lifeMap    LifeMap @relation(fields: [lifeMapId], references: [id], onDelete: Cascade)
+
+  @@map("connections")
+}
+
+model Memory {
+  id            String   @id @default(cuid())
+  lifeMapId     String   @map("life_map_id")
+  title         String
+  titleEn       String   @map("title_en")
+  description   String
+  descriptionEn String   @map("description_en")
+  year          Int
+  userAge       Int      @map("user_age")
+  city          String
+  cityEn        String   @map("city_en")
+  lat           Float
+  lng           Float
+  category      String
+  importance    Int
+  emotionalTone String   @map("emotional_tone")
+  imageUrl      String?  @map("image_url")
+  createdAt     DateTime @default(now()) @map("created_at")
+  lifeMap       LifeMap  @relation(fields: [lifeMapId], references: [id], onDelete: Cascade)
+
+  @@map("memories")
+}
+
+model Branch {
+  id          String       @id @default(cuid())
+  lifeMapId   String       @map("life_map_id")
+  type        String
+  title       String
+  titleEn     String       @map("title_en")
+  hypothesis  String
+  anchorYear  Int          @map("anchor_year")
+  isVisible   Boolean      @default(true) @map("is_visible")
+  createdAt   DateTime     @default(now()) @map("created_at")
+  lifeMap     LifeMap      @relation(fields: [lifeMapId], references: [id], onDelete: Cascade)
+  nodes       BranchNode[]
+
+  @@map("branches")
+}
+
+model BranchNode {
+  id            String  @id @default(cuid())
+  branchId      String  @map("branch_id")
+  externalId    String  @map("external_id")
+  title         String
+  titleEn       String  @map("title_en")
+  description   String
+  descriptionEn String  @map("description_en")
+  year          Int
+  city          String
+  cityEn        String  @map("city_en")
+  lat           Float
+  lng           Float
+  category      String
+  isGhost       Boolean @default(false) @map("is_ghost")
+  branch        Branch  @relation(fields: [branchId], references: [id], onDelete: Cascade)
+
+  @@map("branch_nodes")
+}
+
+model OtpCode {
+  id        String   @id @default(cuid())
+  phone     String
+  code      String
+  expiresAt DateTime @map("expires_at")
+  used      Boolean  @default(false)
+  createdAt DateTime @default(now()) @map("created_at")
+
+  @@map("otp_codes")
+}
