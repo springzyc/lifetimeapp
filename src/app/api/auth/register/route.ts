@@ -4,7 +4,13 @@ import { hashPassword, validatePassword } from '@/lib/auth/password';
 import { signToken, setSessionCookie } from '@/lib/auth/jwt';
 
 export async function POST(req: NextRequest) {
-  const { email, password } = await req.json();
+  let body: Record<string, unknown>;
+  try {
+    body = await req.json();
+  } catch {
+    return NextResponse.json({ error: '请求格式错误' }, { status: 400 });
+  }
+  const { email, password } = body;
 
   if (!email || !password) {
     return NextResponse.json({ error: '邮箱和密码不能为空' }, { status: 400 });
