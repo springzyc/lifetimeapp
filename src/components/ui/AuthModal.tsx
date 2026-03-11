@@ -93,10 +93,10 @@ function EmailPanel({ authMode, onToggleMode, onSuccess }: EmailPanelProps) {
       const data = await res.json();
       if (!isMounted.current) return;
       if (!res.ok) {
-        setError(data?.error?.message || '操作失败，请重试');
+        setError(data?.error || '操作失败，请重试');
         return;
       }
-      setUser({ id: data.data.id, email: data.data.email });
+      setUser({ id: data.user.id, email: data.user.email });
       onSuccess();
     } catch {
       if (!isMounted.current) return;
@@ -218,7 +218,7 @@ function PhonePanel({ onSuccess }: PhonePanelProps) {
       const data = await res.json();
       if (!isMounted.current) return;
       if (!res.ok) {
-        setError(data?.error?.message || '发送失败，请重试');
+        setError(data?.error || '发送失败，请重试');
         return;
       }
       setOtpSent(true);
@@ -249,10 +249,10 @@ function PhonePanel({ onSuccess }: PhonePanelProps) {
       const data = await res.json();
       if (!isMounted.current) return;
       if (!res.ok) {
-        setError(data?.error?.message || '验证失败，请重试');
+        setError(data?.error || '验证失败，请重试');
         return;
       }
-      setUser({ id: data.data.id, phone: data.data.phone });
+      setUser({ id: data.user.id, phone: data.user.phone });
       onSuccess();
     } catch {
       if (!isMounted.current) return;

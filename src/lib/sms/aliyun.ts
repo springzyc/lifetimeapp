@@ -55,17 +55,31 @@ export async function sendOtp(phone: string): Promise<{ ok: boolean; code?: stri
   }
 }
 
+const MAX_OTP_ATTEMPTS = 5;
+
 export async function verifyOtp(phone: string, code: string): Promise<boolean> {
+  // Find the latest valid OTP for this phone (don't filter by code yet)
   const otp = await prisma.otpCode.findFirst({
-    where: {
-      phone,
-      code,
-      used: false,
-      expiresAt: { gt: new Date() },
-    },
+    where: { phone, used: false, expiresAt: { gt: new Date() } },
     orderBy: { createdAt: 'desc' },
   });
   if (!otp) return false;
+
+  // Increment attempt count first
+  const updated = await prisma.otpCode.update({
+    where: { id: otp.id },
+    data: { attempts: { increment: 1 } },
+    select: { attempts: true },
+  });
+
+  // Too many wrong guesses — invalidate the code
+  if (updated.attempts > MAX_OTP_ATTEMPTS) {
+    await prisma.otpCode.update({ where: { id: otp.id }, data: { used: true } });
+    return false;
+  }
+
+  if (otp.code !== code) return false;
+
   await prisma.otpCode.update({ where: { id: otp.id }, data: { used: true } });
   return true;
 }

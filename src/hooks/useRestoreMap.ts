@@ -29,20 +29,20 @@ export function useRestoreMap() {
           currentCityLng: lifeMap.currentCityLng as number | undefined,
         });
 
-        // Reset store before restoring to avoid duplicate nodes/connections on re-run
-        useLifeMapStore.getState().reset();
-
-        // Restore nodes & connections
+        // Map data first — if this throws, store is untouched
         const nodes = lifeMap.eraNodes.map((n: Record<string, unknown>) => ({
           id: n.externalId,
           ...n,
         }));
-        setNodes(nodes);
-        addConnections(lifeMap.connections.map((c: Record<string, unknown>) => ({
+        const connections = lifeMap.connections.map((c: Record<string, unknown>) => ({
           id: c.externalId,
           ...c,
-        })));
+        }));
 
+        // All data mapped successfully — now atomically replace store state
+        useLifeMapStore.getState().reset();
+        setNodes(nodes);
+        addConnections(connections);
         setStep('complete');
       } catch (e) {
         if ((e as Error).name === 'AbortError') return;

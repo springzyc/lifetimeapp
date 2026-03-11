@@ -118,9 +118,17 @@ export async function POST(req: NextRequest) {
     });
   }
 
-  if (memories?.length) {
-    for (const m of memories) {
-      if (m.dbId) continue; // already saved
+  if (memories !== undefined) {
+    const keepIds = (memories as Record<string, unknown>[])
+      .filter((m) => m.dbId)
+      .map((m) => m.dbId as string);
+    // Delete memories that no longer exist in the frontend state
+    await prisma.memory.deleteMany({
+      where: { lifeMapId: lifeMap.id, ...(keepIds.length ? { id: { notIn: keepIds } } : {}) },
+    });
+    // Create new memories (those without a dbId)
+    for (const m of memories as Record<string, unknown>[]) {
+      if (m.dbId) continue;
       await prisma.memory.create({
         data: {
           lifeMapId: lifeMap.id,
@@ -148,7 +156,7 @@ export async function POST(req: NextRequest) {
       let branch;
       if (b.dbId) {
         branch = await prisma.branch.update({
-          where: { id: b.dbId as string },
+          where: { id: b.dbId as string, lifeMapId: lifeMap.id },
           data: { isVisible: b.isVisible as boolean },
         });
       } else {

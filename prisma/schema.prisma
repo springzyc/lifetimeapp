@@ -146,6 +146,7 @@ model OtpCode {
   code      String
   expiresAt DateTime @map("expires_at")
   used      Boolean  @default(false)
+  attempts  Int      @default(0)
   createdAt DateTime @default(now()) @map("created_at")
 
   @@index([phone])
