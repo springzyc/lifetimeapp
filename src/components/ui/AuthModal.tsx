@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect, useCallback, useRef } from 'react';
 import { X, Mail, Phone, Lock, Hash } from 'lucide-react';
 import { useUserStore } from '@/store/useUserStore';
 
@@ -69,11 +69,17 @@ function EmailPanel({ authMode, onToggleMode, onSuccess }: EmailPanelProps) {
   const [password, setPassword] = useState('');
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
+  const isMounted = useRef(true);
+  useEffect(() => () => { isMounted.current = false; }, []);
 
   const handleSubmit = async () => {
     setError('');
     if (!email || !password) {
       setError('请填写邮箱和密码');
+      return;
+    }
+    if (authMode === 'register' && password.length < 8) {
+      setError('密码至少8位，需包含字母和数字');
       return;
     }
     setLoading(true);
@@ -85,6 +91,7 @@ function EmailPanel({ authMode, onToggleMode, onSuccess }: EmailPanelProps) {
         body: JSON.stringify({ email, password }),
       });
       const data = await res.json();
+      if (!isMounted.current) return;
       if (!res.ok) {
         setError(data?.error?.message || '操作失败，请重试');
         return;
@@ -92,10 +99,16 @@ function EmailPanel({ authMode, onToggleMode, onSuccess }: EmailPanelProps) {
       setUser({ id: data.data.id, email: data.data.email });
       onSuccess();
     } catch {
+      if (!isMounted.current) return;
       setError('网络错误，请重试');
     } finally {
-      setLoading(false);
+      if (isMounted.current) setLoading(false);
     }
+  };
+
+  const handleToggleMode = () => {
+    setError('');
+    onToggleMode();
   };
 
   return (
@@ -129,7 +142,7 @@ function EmailPanel({ authMode, onToggleMode, onSuccess }: EmailPanelProps) {
       )}
 
       <button
-        onClick={onToggleMode}
+        onClick={handleToggleMode}
         style={{
           background: 'none',
           border: 'none',
@@ -180,6 +193,8 @@ function PhonePanel({ onSuccess }: PhonePanelProps) {
   const [loadingSend, setLoadingSend] = useState(false);
   const [loadingVerify, setLoadingVerify] = useState(false);
   const [error, setError] = useState('');
+  const isMounted = useRef(true);
+  useEffect(() => () => { isMounted.current = false; }, []);
 
   useEffect(() => {
     if (countdown <= 0) return;
@@ -189,7 +204,7 @@ function PhonePanel({ onSuccess }: PhonePanelProps) {
 
   const handleSendOtp = async () => {
     setError('');
-    if (!phone || phone.length !== 11) {
+    if (!phone || !/^\d{11}$/.test(phone)) {
       setError('请输入11位手机号');
       return;
     }
@@ -201,6 +216,7 @@ function PhonePanel({ onSuccess }: PhonePanelProps) {
         body: JSON.stringify({ phone }),
       });
       const data = await res.json();
+      if (!isMounted.current) return;
       if (!res.ok) {
         setError(data?.error?.message || '发送失败，请重试');
         return;
@@ -208,9 +224,10 @@ function PhonePanel({ onSuccess }: PhonePanelProps) {
       setOtpSent(true);
       setCountdown(60);
     } catch {
+      if (!isMounted.current) return;
       setError('网络错误，请重试');
     } finally {
-      setLoadingSend(false);
+      if (isMounted.current) setLoadingSend(false);
     }
   };
 
@@ -228,6 +245,7 @@ function PhonePanel({ onSuccess }: PhonePanelProps) {
         body: JSON.stringify({ phone, code }),
       });
       const data = await res.json();
+      if (!isMounted.current) return;
       if (!res.ok) {
         setError(data?.error?.message || '验证失败，请重试');
         return;
@@ -235,9 +253,10 @@ function PhonePanel({ onSuccess }: PhonePanelProps) {
       setUser({ id: data.data.id, phone: data.data.phone });
       onSuccess();
     } catch {
+      if (!isMounted.current) return;
       setError('网络错误，请重试');
     } finally {
-      setLoadingVerify(false);
+      if (isMounted.current) setLoadingVerify(false);
     }
   };
 
