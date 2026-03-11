@@ -10,10 +10,11 @@ export function useRestoreMap() {
 
   useEffect(() => {
     if (!user || !lifeMapId) return;
+    const controller = new AbortController();
 
     async function restore() {
       try {
-        const res = await fetch(`/api/lifemap/${lifeMapId}`);
+        const res = await fetch(`/api/lifemap/${lifeMapId}`, { signal: controller.signal });
         if (!res.ok) return;
         const { lifeMap } = await res.json();
 
@@ -21,12 +22,15 @@ export function useRestoreMap() {
         setProfile({
           birthYear: lifeMap.birthYear as number,
           birthCity: lifeMap.birthCity as string,
-          birthCityLat: (lifeMap.birthCityLat as number) ?? 0,
-          birthCityLng: (lifeMap.birthCityLng as number) ?? 0,
+          birthCityLat: lifeMap.birthCityLat as number | undefined,
+          birthCityLng: lifeMap.birthCityLng as number | undefined,
           currentCity: lifeMap.currentCity as string,
-          currentCityLat: (lifeMap.currentCityLat as number) ?? 0,
-          currentCityLng: (lifeMap.currentCityLng as number) ?? 0,
+          currentCityLat: lifeMap.currentCityLat as number | undefined,
+          currentCityLng: lifeMap.currentCityLng as number | undefined,
         });
+
+        // Reset store before restoring to avoid duplicate nodes/connections on re-run
+        useLifeMapStore.getState().reset();
 
         // Restore nodes & connections
         const nodes = lifeMap.eraNodes.map((n: Record<string, unknown>) => ({
@@ -41,11 +45,13 @@ export function useRestoreMap() {
 
         setStep('complete');
       } catch (e) {
+        if ((e as Error).name === 'AbortError') return;
         console.error('[restore] failed:', e);
       }
     }
 
     restore();
+    return () => controller.abort();
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [user?.id, lifeMapId]);
 }
