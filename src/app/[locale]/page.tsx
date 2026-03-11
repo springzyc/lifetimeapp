@@ -12,6 +12,7 @@ import { LifeReportPanel } from '@/components/ui/LifeReportPanel';
 import { AddMemoryPanel } from '@/components/ui/AddMemoryPanel';
 import { ParallelLifePanel } from '@/components/ui/ParallelLifePanel';
 import { FutureSandboxPanel } from '@/components/ui/FutureSandboxPanel';
+import AuthModal from '@/components/ui/AuthModal';
 import { useLifeMapStore } from '@/store/useLifeMapStore';
 import { useOnboardingStore } from '@/store/useOnboardingStore';
 import { useAutoSave } from '@/hooks/useAutoSave';
@@ -108,6 +109,9 @@ export default function HomePage() {
       {/* Phase 4: Parallel life + Future sandbox panels */}
       <ParallelLifePanel locale={locale} />
       <FutureSandboxPanel locale={locale} />
+
+      {/* Auth modal for saving life map */}
+      <AuthModal />
 
       {/* Hint bar — only when map is ready but not enough nodes for flyover */}
       {step === 'complete' && nodes.length === 1 && (
