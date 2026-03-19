@@ -53,6 +53,8 @@ export function WeeklyInsightBanner({ locale }: Props) {
     } catch { /* ignore */ }
 
     // Fetch from API after delay
+    const abortController = new AbortController();
+
     const timer = setTimeout(async () => {
       try {
         const currentNodes = useLifeMapStore.getState().nodes;
@@ -70,16 +72,23 @@ export function WeeklyInsightBanner({ locale }: Props) {
             birthYear: profile.birthYear,
             locale,
           }),
+          signal: abortController.signal,
         });
-        if (!res.ok) return;
+        if (!res.ok || abortController.signal.aborted) return;
         const data = await res.json() as InsightData;
         try { localStorage.setItem(weekKey, JSON.stringify(data)); } catch { /* ignore */ }
         setInsight(data);
         setVisible(true);
-      } catch { /* network error — silently skip */ }
+      } catch (e) {
+        if ((e as Error).name === 'AbortError') return; // expected on unmount
+        // other network errors — silently skip
+      }
     }, SHOW_DELAY_MS);
 
-    return () => clearTimeout(timer);
+    return () => {
+      clearTimeout(timer);
+      abortController.abort();
+    };
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [step, nodes.length]);
 

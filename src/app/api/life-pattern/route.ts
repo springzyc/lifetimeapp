@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { getAIModel } from '@/lib/ai/provider';
 import { generateJSON } from '@/lib/ai/generateJSON';
+import { getSessionUser } from '@/lib/auth/jwt';
 import { z } from 'zod';
 
 const schema = z.object({
@@ -11,7 +12,20 @@ const schema = z.object({
 
 const CURRENT_YEAR = new Date().getFullYear();
 
+const VALID_CATEGORIES = ['personal', 'historical_event', 'pop_culture', 'city_change', 'education', 'social', 'technology'];
+const VALID_TONES = ['warm', 'neutral', 'cool', 'exciting'];
+
+function sanitizeEnum(val: unknown, allowed: string[], fallback: string): string {
+  const s = String(val);
+  return allowed.includes(s) ? s : fallback;
+}
+
 export async function POST(req: NextRequest) {
+  if (process.env.NEXT_PUBLIC_FEATURE_AUTH_GATE === 'true') {
+    const session = await getSessionUser();
+    if (!session) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+  }
+
   const { nodes, birthYear, locale } = await req.json();
 
   if (!Array.isArray(nodes) || nodes.length < 5) {
@@ -27,10 +41,10 @@ export async function POST(req: NextRequest) {
 
   type RawNode = { year: unknown; city: unknown; category: unknown; emotionalTone: unknown; importance: unknown };
   const nodeSummary = (nodes as RawNode[])
-    .slice(0, 80)
     .sort((a, b) => Number(a.year) - Number(b.year))
+    .slice(0, 80)
     .map((n) =>
-      `${Number(n.year)}: ${String(n.city).slice(0, 30)} (${String(n.category)}, ${String(n.emotionalTone)}, importance=${Number(n.importance)})`
+      `${Number(n.year)}: ${String(n.city).slice(0, 30)} (${sanitizeEnum(n.category, VALID_CATEGORIES, 'personal')}, ${sanitizeEnum(n.emotionalTone, VALID_TONES, 'neutral')}, importance=${Math.min(10, Math.max(0, Number(n.importance)))})`
     )
     .join('\n');
 
