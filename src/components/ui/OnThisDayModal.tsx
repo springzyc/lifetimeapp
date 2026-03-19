@@ -12,8 +12,7 @@ const LOOK_BACK_YEARS = [1, 2, 3, 5, 10];
 const STORAGE_KEY = 'starchart_on_this_day_';
 
 function getTodayKey() {
-  const d = new Date();
-  return `${d.getFullYear()}-${d.getMonth()}-${d.getDate()}`;
+  return new Date().toISOString().slice(0, 10); // YYYY-MM-DD
 }
 
 function findOnThisDayNode(nodes: EraNode[]): { node: EraNode; yearsAgo: number } | null {
@@ -22,7 +21,7 @@ function findOnThisDayNode(nodes: EraNode[]): { node: EraNode; yearsAgo: number 
     const targetYear = currentYear - yearsAgo;
     const candidates = nodes.filter((n) => n.year === targetYear);
     if (candidates.length === 0) continue;
-    const best = candidates.sort((a, b) => b.importance - a.importance)[0];
+    const best = candidates.reduce((a, b) => b.importance > a.importance ? b : a);
     return { node: best, yearsAgo };
   }
   return null;
@@ -42,10 +41,13 @@ export function OnThisDayModal({ locale }: Props) {
     if (step !== 'complete' || nodes.length < 2) return;
 
     const todayKey = STORAGE_KEY + getTodayKey();
-    if (localStorage.getItem(todayKey)) return;
+    try {
+      if (localStorage.getItem(todayKey)) return;
+    } catch { /* private browsing — show the modal anyway */ }
 
     const timer = setTimeout(() => {
-      const found = findOnThisDayNode(nodes);
+      const currentNodes = useLifeMapStore.getState().nodes;
+      const found = findOnThisDayNode(currentNodes);
       if (found) {
         setMatch(found);
         setVisible(true);
@@ -58,7 +60,7 @@ export function OnThisDayModal({ locale }: Props) {
 
   const handleClose = () => {
     setVisible(false);
-    localStorage.setItem(STORAGE_KEY + getTodayKey(), '1');
+    try { localStorage.setItem(STORAGE_KEY + getTodayKey(), '1'); } catch { /* ignore */ }
   };
 
   if (!visible || !match) return null;
