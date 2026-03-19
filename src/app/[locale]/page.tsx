@@ -22,6 +22,7 @@ import AuthModal from '@/components/ui/AuthModal';
 import { RestoreLoadingScreen } from '@/components/ui/RestoreLoadingScreen';
 import { FirstTimeGuide } from '@/components/ui/FirstTimeGuide';
 import { OnThisDayModal } from '@/components/ui/OnThisDayModal';
+import { SleepingMemoryHint } from '@/components/ui/SleepingMemoryHint';
 import { useLifeMapStore } from '@/store/useLifeMapStore';
 import { useOnboardingStore } from '@/store/useOnboardingStore';
 import { useUserStore } from '@/store/useUserStore';
@@ -194,6 +195,11 @@ export default function HomePage() {
       {/* On This Day modal — surfaces most important node from N years ago */}
       {step === 'complete' && nodes.length >= 2 && (
         <OnThisDayModal locale={locale} />
+      )}
+
+      {/* Sleeping memory hint — resurfaces nodes not visited in 30+ days */}
+      {step === 'complete' && nodes.length >= 5 && (
+        <SleepingMemoryHint locale={locale} />
       )}
 
       {/* Empty state guidance — shown when onboarding done but no memories added */}
