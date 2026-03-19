@@ -3,13 +3,19 @@
 import { useEffect, useState } from 'react';
 
 const KEY_COUNT = 'starchart_streak_count';
-const KEY_LAST = 'starchart_streak_last_date'; // YYYY-MM-DD
-const KEY_FREEZE = 'starchart_streak_freeze'; // '1' if freeze available
+const KEY_LAST = 'starchart_streak_last_date';
+const KEY_FREEZE = 'starchart_streak_freeze';
 
 const FREEZE_MILESTONES = [3, 7, 14, 30];
 
 function toDateStr(d = new Date()) {
-  return d.toISOString().slice(0, 10);
+  return d.toLocaleDateString('en-CA'); // YYYY-MM-DD in local timezone
+}
+
+function localDaysAgo(n: number) {
+  const d = new Date();
+  d.setDate(d.getDate() - n);
+  return toDateStr(d);
 }
 
 export interface StreakState {
@@ -22,39 +28,7 @@ export function useStreak(): StreakState {
   const [hasFreezeAvailable, setHasFreezeAvailable] = useState(false);
 
   useEffect(() => {
-    try {
-      const stored = Number(localStorage.getItem(KEY_COUNT) ?? 0);
-      const lastDate = localStorage.getItem(KEY_LAST) ?? '';
-      const today = toDateStr();
-      const yesterday = toDateStr(new Date(Date.now() - 86400000));
-      const freeze = localStorage.getItem(KEY_FREEZE);
-
-      if (lastDate === today || lastDate === yesterday) {
-        // Streak intact — just load current count
-        setCount(stored);
-      } else if (lastDate === '') {
-        // First time ever — no streak yet
-        setCount(0);
-      } else {
-        // Missed a day
-        if (freeze === '1') {
-          // Use freeze silently — pretend yesterday was counted
-          localStorage.setItem(KEY_FREEZE, '');
-          localStorage.setItem(KEY_LAST, yesterday);
-          setCount(stored);
-        } else {
-          // Reset streak
-          localStorage.setItem(KEY_COUNT, '0');
-          localStorage.setItem(KEY_LAST, '');
-          setCount(0);
-        }
-      }
-
-      setHasFreezeAvailable(localStorage.getItem(KEY_FREEZE) === '1');
-    } catch {
-      // localStorage unavailable (private browsing) — silently ignore
-    }
-
+    // #3 fix: register listener BEFORE init so no events are missed
     function handleUpdate() {
       try {
         setCount(Number(localStorage.getItem(KEY_COUNT) ?? 0));
@@ -62,13 +36,46 @@ export function useStreak(): StreakState {
       } catch { /* ignore */ }
     }
     window.addEventListener('starchart:streak_updated', handleUpdate);
+
+    // Init: read and repair streak state
+    try {
+      const stored = Number(localStorage.getItem(KEY_COUNT) ?? 0);
+      const lastDate = localStorage.getItem(KEY_LAST) ?? '';
+      const today = toDateStr();
+      const yesterday = localDaysAgo(1);
+      const twoDaysAgo = localDaysAgo(2);
+      const freeze = localStorage.getItem(KEY_FREEZE);
+
+      let freezeAvailable = freeze === '1'; // #4 fix: local variable
+
+      if (lastDate === today || lastDate === yesterday) {
+        // Streak intact — load current count
+        setCount(stored);
+      } else if (lastDate === '') {
+        // First time ever
+        setCount(0);
+      } else if (freeze === '1' && lastDate === twoDaysAgo) {
+        // #1 fix: freeze only applies for exactly 1 missed day
+        localStorage.setItem(KEY_FREEZE, '');
+        localStorage.setItem(KEY_LAST, yesterday);
+        freezeAvailable = false; // freeze was consumed
+        setCount(stored);
+      } else {
+        // Gap > 1 day OR no freeze — reset streak
+        localStorage.setItem(KEY_COUNT, '0');
+        localStorage.setItem(KEY_LAST, '');
+        setCount(0);
+      }
+
+      setHasFreezeAvailable(freezeAvailable); // #4 fix: use local variable
+    } catch { /* localStorage unavailable — silently ignore */ }
+
     return () => window.removeEventListener('starchart:streak_updated', handleUpdate);
   }, []);
 
   return { count, hasFreezeAvailable };
 }
 
-/** Call this after a node is successfully added. Safe to call from anywhere. */
 export function bumpStreakDirect() {
   try {
     const today = toDateStr();
@@ -80,14 +87,10 @@ export function bumpStreakDirect() {
     localStorage.setItem(KEY_COUNT, String(newCount));
     localStorage.setItem(KEY_LAST, today);
 
-    // Grant freeze at milestones
     if (FREEZE_MILESTONES.includes(newCount)) {
       localStorage.setItem(KEY_FREEZE, '1');
     }
 
-    // Notify any mounted useStreak hooks via custom event
     window.dispatchEvent(new CustomEvent('starchart:streak_updated'));
-  } catch {
-    // localStorage unavailable — silently ignore
-  }
+  } catch { /* localStorage unavailable — silently ignore */ }
 }
