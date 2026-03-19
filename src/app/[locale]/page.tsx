@@ -23,6 +23,7 @@ import { RestoreLoadingScreen } from '@/components/ui/RestoreLoadingScreen';
 import { FirstTimeGuide } from '@/components/ui/FirstTimeGuide';
 import { OnThisDayModal } from '@/components/ui/OnThisDayModal';
 import { SleepingMemoryHint } from '@/components/ui/SleepingMemoryHint';
+import { WeeklyInsightBanner } from '@/components/ui/WeeklyInsightBanner';
 import { useLifeMapStore } from '@/store/useLifeMapStore';
 import { useOnboardingStore } from '@/store/useOnboardingStore';
 import { useUserStore } from '@/store/useUserStore';
@@ -200,6 +201,11 @@ export default function HomePage() {
       {/* Sleeping memory hint — resurfaces nodes not visited in 30+ days */}
       {step === 'complete' && nodes.length >= 5 && (
         <SleepingMemoryHint locale={locale} />
+      )}
+
+      {/* Weekly life pattern insight — shown once per calendar week, 12s after load */}
+      {step === 'complete' && nodes.length >= 5 && (
+        <WeeklyInsightBanner locale={locale} />
       )}
 
       {/* Empty state guidance — shown when onboarding done but no memories added */}
