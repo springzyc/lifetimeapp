@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Sparkles } from 'lucide-react';
 import { useLifeMapStore } from '@/store/useLifeMapStore';
 import { useOnboardingStore } from '@/store/useOnboardingStore';
@@ -12,23 +12,21 @@ const SHOW_DELAY_MS = 8000;
 const DAILY_GATE_KEY = 'starchart_sleeping_shown_';
 
 function getTodayKey() {
-  return new Date().toLocaleDateString('en-CA'); // YYYY-MM-DD local
+  return new Date().toLocaleDateString('en-CA');
 }
 
 function findSleepingNode(nodes: EraNode[]): EraNode | null {
   const now = Date.now();
   const sleeping = nodes.filter((n) => {
     try {
-      const last = Number(localStorage.getItem(`starchart_node_visited_${n.id}`) ?? 0);
+      const last = Number(localStorage.getItem(`starchart_node_visited_${n.id}`) ?? '0');
       return last === 0 || (now - last) > THIRTY_DAYS_MS;
     } catch {
-      return true; // if localStorage unavailable, treat as unvisited
+      return true;
     }
   });
   if (sleeping.length === 0) return null;
-
-  // Pick from top-5 most important, randomly
-  const top5 = sleeping.sort((a, b) => b.importance - a.importance).slice(0, 5);
+  const top5 = [...sleeping].sort((a, b) => b.importance - a.importance).slice(0, 5);
   return top5[Math.floor(Math.random() * top5.length)];
 }
 
@@ -40,21 +38,26 @@ export function SleepingMemoryHint({ locale }: Props) {
   const step = useOnboardingStore((s) => s.step);
   const [sleeper, setSleeper] = useState<EraNode | null>(null);
   const [visible, setVisible] = useState(false);
+  const hasScheduledRef = useRef(false);
 
   const isZh = locale !== 'en';
 
   useEffect(() => {
     if (step !== 'complete' || nodes.length < 5) return;
+    if (hasScheduledRef.current) return;
+    hasScheduledRef.current = true;
 
     try {
       if (localStorage.getItem(DAILY_GATE_KEY + getTodayKey())) return;
     } catch { /* ignore */ }
 
     const timer = setTimeout(() => {
-      const found = findSleepingNode(useLifeMapStore.getState().nodes);
+      const currentNodes = useLifeMapStore.getState().nodes;
+      const found = findSleepingNode(currentNodes);
       if (found) {
         setSleeper(found);
         setVisible(true);
+        try { localStorage.setItem(DAILY_GATE_KEY + getTodayKey(), '1'); } catch { /* ignore */ }
       }
     }, SHOW_DELAY_MS);
 
@@ -83,6 +86,7 @@ export function SleepingMemoryHint({ locale }: Props) {
       className="fixed left-1/2 -translate-x-1/2 z-50 animate-modal-in cursor-pointer"
       style={{ bottom: 88, width: 'min(92vw, 340px)' }}
       onClick={handleClick}
+      role="status"
     >
       <div
         style={{
