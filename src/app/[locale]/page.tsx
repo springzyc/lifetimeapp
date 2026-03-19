@@ -1,6 +1,6 @@
 'use client';
 
-import { Suspense } from 'react';
+import { Suspense, useEffect } from 'react';
 import dynamic from 'next/dynamic';
 import { useTranslations, useLocale } from 'next-intl';
 import { OnboardingFlow } from '@/components/ui/OnboardingFlow';
@@ -12,9 +12,20 @@ import { LifeReportPanel } from '@/components/ui/LifeReportPanel';
 import { AddMemoryPanel } from '@/components/ui/AddMemoryPanel';
 import { ParallelLifePanel } from '@/components/ui/ParallelLifePanel';
 import { FutureSandboxPanel } from '@/components/ui/FutureSandboxPanel';
+import { DestinyIntersectionPanel } from '@/components/ui/DestinyIntersectionPanel';
+import { KnowledgeGraphPanel } from '@/components/ui/KnowledgeGraphPanel';
+import { StructuredReportPanel } from '@/components/ui/StructuredReportPanel';
+import { LifeCoachPanel } from '@/components/ui/LifeCoachPanel';
+import { ConnectionSuggestPanel } from '@/components/ui/ConnectionSuggestPanel';
+import { TimeCapsulePanel } from '@/components/ui/TimeCapsulePanel';
 import AuthModal from '@/components/ui/AuthModal';
+import { RestoreLoadingScreen } from '@/components/ui/RestoreLoadingScreen';
+import { FirstTimeGuide } from '@/components/ui/FirstTimeGuide';
+import { OnThisDayModal } from '@/components/ui/OnThisDayModal';
 import { useLifeMapStore } from '@/store/useLifeMapStore';
 import { useOnboardingStore } from '@/store/useOnboardingStore';
+import { useUserStore } from '@/store/useUserStore';
+import { useFlyoverStore } from '@/store/useFlyoverStore';
 import { useAutoSave } from '@/hooks/useAutoSave';
 import { useRestoreMap } from '@/hooks/useRestoreMap';
 
@@ -41,6 +52,23 @@ export default function HomePage() {
   const nodes = useLifeMapStore((s) => s.nodes);
   const selectedNodeId = useLifeMapStore((s) => s.selectedNodeId);
   const step = useOnboardingStore((s) => s.step);
+  const isRestoringMap = useOnboardingStore((s) => s.isRestoringMap);
+  const user = useUserStore((s) => s.user);
+  const isFlyingOver = useFlyoverStore((s) => s.isFlyingOver);
+  const flyoverNodeTitle = useFlyoverStore((s) => s.flyoverNodeTitle);
+  const flyoverNodeYear = useFlyoverStore((s) => s.flyoverNodeYear);
+
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    const joinCode = params.get('join');
+    if (joinCode) {
+      useFlyoverStore.getState().setIntersectionOpen(true);
+      useFlyoverStore.getState().setJoinCode(joinCode);
+      window.history.replaceState({}, '', window.location.pathname);
+    }
+  }, []);
+
+  const isMapEmpty = step === 'complete' && nodes.length === 0;
 
   const onboardingTranslations = {
     step1Title: t('onboarding.step1Title'),
@@ -75,8 +103,8 @@ export default function HomePage() {
     <div className="w-screen h-screen relative overflow-hidden">
       <LanguageSwitcher locale={locale} />
 
-      {/* 3D Scene */}
-      <div className="absolute inset-0">
+      {/* 3D Scene — bottom offset prevents canvas from rendering behind the nav bar */}
+      <div className="absolute inset-0" style={{ bottom: 'calc(60px + env(safe-area-inset-bottom))' }}>
         <Suspense
           fallback={
             <div className="w-full h-full bg-[#050510] flex items-center justify-center">
@@ -88,8 +116,33 @@ export default function HomePage() {
         </Suspense>
       </div>
 
-      {/* Onboarding overlay */}
-      <OnboardingFlow locale={locale} translations={onboardingTranslations} />
+      {/* Flyover subtitle — cinematic bottom overlay */}
+      {isFlyingOver && flyoverNodeTitle && (
+        <div className="fixed bottom-28 left-1/2 -translate-x-1/2 z-40 text-center pointer-events-none">
+          <div
+            className="px-6 py-3 rounded-2xl"
+            style={{
+              background: 'rgba(4,4,14,0.72)',
+              backdropFilter: 'blur(16px)',
+              border: '1px solid rgba(255,255,255,0.07)',
+              boxShadow: '0 0 40px rgba(0,0,0,0.6)',
+            }}
+          >
+            <div className="text-white/90 font-medium text-base tracking-wide">
+              {flyoverNodeTitle}
+            </div>
+            {flyoverNodeYear && (
+              <div className="text-white/40 text-sm mt-0.5">{flyoverNodeYear}</div>
+            )}
+          </div>
+        </div>
+      )}
+
+      {/* Restore loading screen — shown when logged-in user's map is being fetched */}
+      <RestoreLoadingScreen locale={locale} />
+
+      {/* Onboarding overlay — hidden while restoring a saved map */}
+      {!isRestoringMap && <OnboardingFlow locale={locale} translations={onboardingTranslations} />}
 
       {/* Node detail card */}
       {selectedNodeId && (
@@ -112,6 +165,14 @@ export default function HomePage() {
       <ParallelLifePanel locale={locale} />
       <FutureSandboxPanel locale={locale} />
 
+      {/* Phase 3: New AI feature panels */}
+      <DestinyIntersectionPanel locale={locale} />
+      <KnowledgeGraphPanel locale={locale} />
+      <StructuredReportPanel locale={locale} />
+      <LifeCoachPanel locale={locale} />
+      <ConnectionSuggestPanel locale={locale} />
+      <TimeCapsulePanel locale={locale} />
+
       {/* Auth modal for saving life map */}
       <AuthModal />
 
@@ -124,6 +185,42 @@ export default function HomePage() {
           </span>
           <span className="text-xs text-white/30">·</span>
           <span className="text-xs text-white/30">{t('map.clickToExplore')}</span>
+        </div>
+      )}
+
+      {/* First-time tutorial overlay — shown once when map first loads with nodes */}
+      {step === 'complete' && nodes.length > 0 && <FirstTimeGuide locale={locale} />}
+
+      {/* On This Day modal — surfaces most important node from N years ago */}
+      {step === 'complete' && nodes.length >= 2 && (
+        <OnThisDayModal locale={locale} />
+      )}
+
+      {/* Empty state guidance — shown when onboarding done but no memories added */}
+      {isMapEmpty && (
+        <div className="fixed inset-0 flex flex-col items-center justify-center z-20 pointer-events-none">
+          <div className="text-center px-8">
+            <div
+              className="text-4xl mb-4"
+              style={{ filter: 'drop-shadow(0 0 20px rgba(180,140,255,0.6))' }}
+            >
+              ✦
+            </div>
+            <div
+              className="text-lg font-light mb-2"
+              style={{ color: 'rgba(255,252,245,0.65)', letterSpacing: '0.04em' }}
+            >
+              {locale === 'en' ? 'Your universe is waiting' : '你的宇宙正在等待'}
+            </div>
+            <div
+              className="text-sm"
+              style={{ color: 'rgba(255,252,245,0.30)' }}
+            >
+              {locale === 'en'
+                ? 'Tap ✦ below to plant your first memory'
+                : '点击下方 ✦ 种下你的第一段记忆'}
+            </div>
+          </div>
         </div>
       )}
     </div>
