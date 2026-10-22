@@ -1,5 +1,8 @@
 # See https://help.github.com/articles/ignoring-files/ for more about ignoring files.
 
+# user uploads (served via /api/uploads)
+/uploads
+
 # dependencies
 /node_modules
 /.pnp
@@ -32,6 +35,10 @@ yarn-error.log*
 
 # env files (can opt-in for committing if needed)
 .env*
+# catch env files with non-standard prefixes (e.g. a.env.local)
+*.env
+*.env.*
+!.env.example
 
 # vercel
 .vercel
@@ -39,3 +46,12 @@ yarn-error.log*
 # typescript
 *.tsbuildinfo
 next-env.d.ts
+
+/src/generated/prisma
+
+# Local optimization backups and verification artifacts
+/.tmp/
+
+# Local browser review captures
+/.playwright-mcp/
+/review-onboarding*.png

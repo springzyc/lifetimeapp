@@ -1,12 +1,19 @@
-import { NextRequest, NextResponse } from 'next/server';
-import { getSessionUser } from '@/lib/auth/jwt';
-import { prisma } from '@/lib/db';
+import { NextRequest, NextResponse } from "next/server";
+import { z } from "zod";
+import { Prisma } from "@prisma/client";
+import { getSessionUser } from "@/lib/auth/jwt";
+import { prisma } from "@/lib/db";
+import { mapDocumentSchema } from "@/lib/mapDocument";
 
-// GET /api/lifemap — list user's life maps
+const requestSchema = z.object({
+  lifeMapId: z.string().min(8).max(160),
+  revision: z.number().int().min(0),
+  document: mapDocumentSchema,
+});
 export async function GET() {
   const session = await getSessionUser();
-  if (!session) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
-
+  if (!session)
+    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   const maps = await prisma.lifeMap.findMany({
     where: { userId: session.userId },
     select: {
@@ -15,185 +22,103 @@ export async function GET() {
       birthCity: true,
       currentCity: true,
       locale: true,
-      createdAt: true,
       updatedAt: true,
-      _count: { select: { eraNodes: true, memories: true, branches: true } },
+      revision: true,
     },
-    orderBy: { updatedAt: 'desc' },
+    orderBy: { updatedAt: "desc" },
   });
   return NextResponse.json({ maps });
 }
-
-// POST /api/lifemap — create or update life map
+/** The aggregate is written atomically. Revisions prevent lost updates. */
 export async function POST(req: NextRequest) {
   const session = await getSessionUser();
-  if (!session) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
-
-  let body: {
-    lifeMapId?: string;
-    profile: Record<string, unknown>;
-    nodes?: Record<string, unknown>[];
-    connections?: Record<string, unknown>[];
-    memories?: Record<string, unknown>[];
-    branches?: Array<Record<string, unknown> & { nodes?: Record<string, unknown>[] }>;
+  if (!session)
+    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  let body: unknown;
+  try {
+    const raw = await req.text();
+    if (raw.length > 12000000)
+      return NextResponse.json({ error: "Map is too large" }, { status: 413 });
+    body = JSON.parse(raw);
+  } catch {
+    return NextResponse.json({ error: "Invalid JSON" }, { status: 400 });
+  }
+  const parsed = requestSchema.safeParse(body);
+  if (!parsed.success)
+    return NextResponse.json(
+      { error: "Invalid map document" },
+      { status: 400 },
+    );
+  const { lifeMapId, revision, document } = parsed.data;
+  const { profile } = document;
+  const data = {
+    birthYear: profile.birthYear,
+    birthCity: profile.birthCity,
+    birthCityEn: profile.birthCity,
+    currentCity: profile.currentCity,
+    currentCityEn: profile.currentCity,
+    locale: document.locale,
+    snapshot: document as unknown as Prisma.InputJsonValue,
   };
   try {
-    body = await req.json();
-  } catch {
-    return NextResponse.json({ error: '请求格式错误' }, { status: 400 });
-  }
-
-  const { lifeMapId, profile, nodes, connections, memories, branches } = body;
-
-  if (!profile?.birthYear || !profile?.birthCity || !profile?.currentCity) {
-    return NextResponse.json({ error: '缺少必要的地图信息' }, { status: 400 });
-  }
-
-  let lifeMap;
-  if (lifeMapId) {
-    const existing = await prisma.lifeMap.findFirst({
-      where: { id: lifeMapId, userId: session.userId },
-    });
-    if (!existing) return NextResponse.json({ error: 'Not found' }, { status: 404 });
-    lifeMap = await prisma.lifeMap.update({
-      where: { id: lifeMapId },
-      data: {
-        birthYear: profile.birthYear as number,
-        birthCity: profile.birthCity as string,
-        birthCityEn: (profile.birthCityEn as string) ?? (profile.birthCity as string),
-        currentCity: profile.currentCity as string,
-        currentCityEn: (profile.currentCityEn as string) ?? (profile.currentCity as string),
-        locale: (profile.locale as string) ?? 'zh',
-      },
-    });
-  } else {
-    lifeMap = await prisma.lifeMap.create({
-      data: {
-        userId: session.userId,
-        birthYear: profile.birthYear as number,
-        birthCity: profile.birthCity as string,
-        birthCityEn: (profile.birthCityEn as string) ?? (profile.birthCity as string),
-        currentCity: profile.currentCity as string,
-        currentCityEn: (profile.currentCityEn as string) ?? (profile.currentCity as string),
-        locale: (profile.locale as string) ?? 'zh',
-      },
-    });
-  }
-
-  if (nodes?.length) {
-    await prisma.eraNode.deleteMany({ where: { lifeMapId: lifeMap.id } });
-    await prisma.eraNode.createMany({
-      data: nodes.map((n) => ({
-        lifeMapId: lifeMap.id,
-        externalId: n.id as string,
-        title: n.title as string,
-        titleEn: n.titleEn as string,
-        description: n.description as string,
-        descriptionEn: n.descriptionEn as string,
-        year: n.year as number,
-        userAge: n.userAge as number,
-        city: n.city as string,
-        cityEn: n.cityEn as string,
-        lat: n.lat as number,
-        lng: n.lng as number,
-        category: n.category as string,
-        importance: n.importance as number,
-        emotionalTone: n.emotionalTone as string,
-        isUserAdded: (n.isUserAdded as boolean) ?? false,
-      })),
-    });
-  }
-
-  if (connections?.length) {
-    await prisma.connection.deleteMany({ where: { lifeMapId: lifeMap.id } });
-    await prisma.connection.createMany({
-      data: connections.map((c) => ({
-        lifeMapId: lifeMap.id,
-        externalId: c.id as string,
-        fromNodeId: c.fromNodeId as string,
-        toNodeId: c.toNodeId as string,
-        type: c.type as string,
-        strength: c.strength as number,
-      })),
-    });
-  }
-
-  if (memories !== undefined) {
-    const keepIds = (memories as Record<string, unknown>[])
-      .filter((m) => m.dbId)
-      .map((m) => m.dbId as string);
-    // Delete memories that no longer exist in the frontend state
-    await prisma.memory.deleteMany({
-      where: { lifeMapId: lifeMap.id, ...(keepIds.length ? { id: { notIn: keepIds } } : {}) },
-    });
-    // Create new memories (those without a dbId)
-    for (const m of memories as Record<string, unknown>[]) {
-      if (m.dbId) continue;
-      await prisma.memory.create({
-        data: {
-          lifeMapId: lifeMap.id,
-          title: m.title as string,
-          titleEn: m.titleEn as string,
-          description: m.description as string,
-          descriptionEn: m.descriptionEn as string,
-          year: m.year as number,
-          userAge: m.userAge as number,
-          city: m.city as string,
-          cityEn: m.cityEn as string,
-          lat: m.lat as number,
-          lng: m.lng as number,
-          category: m.category as string,
-          importance: m.importance as number,
-          emotionalTone: m.emotionalTone as string,
-          imageUrl: (m.imageUrl as string) ?? null,
-        },
+    const result = await prisma.$transaction(async (tx) => {
+      const existing = await tx.lifeMap.findUnique({
+        where: { id: lifeMapId },
       });
-    }
-  }
-
-  if (branches?.length) {
-    for (const b of branches) {
-      let branch;
-      if (b.dbId) {
-        branch = await prisma.branch.update({
-          where: { id: b.dbId as string, lifeMapId: lifeMap.id },
-          data: { isVisible: b.isVisible as boolean },
+      if (existing && existing.userId !== session.userId)
+        return { status: 404 };
+      if (!existing) {
+        if (revision !== 0) return { status: 409 };
+        const created = await tx.lifeMap.create({
+          data: { id: lifeMapId, userId: session.userId, ...data, revision: 1 },
         });
-      } else {
-        branch = await prisma.branch.create({
-          data: {
-            lifeMapId: lifeMap.id,
-            type: b.type as string,
-            title: b.title as string,
-            titleEn: b.titleEn as string,
-            hypothesis: (b.hypothesis as string) ?? '',
-            anchorYear: (b.anchorYear as number) ?? 2000,
-            isVisible: (b.isVisible as boolean) ?? true,
+        return { status: 200, revision: created.revision };
+      }
+      const changed = await tx.lifeMap.updateMany({
+        where: { id: lifeMapId, userId: session.userId, revision },
+        data: { ...data, revision: { increment: 1 } },
+      });
+      if (changed.count) return { status: 200, revision: revision + 1 };
+      // Lost-response retry: compare normalized JSON independent of database key order.
+      const stable = (x: unknown): string =>
+        JSON.stringify(x, (_k, v) =>
+          v && typeof v === "object" && !Array.isArray(v)
+            ? Object.fromEntries(
+                Object.entries(v).sort(([a], [b]) => a.localeCompare(b)),
+              )
+            : v,
+        );
+      if (stable(existing.snapshot) === stable(document))
+        return { status: 200, revision: existing.revision };
+      return { status: 409 };
+    });
+    return NextResponse.json(
+      result.status === 200
+        ? { lifeMapId, revision: result.revision }
+        : {
+            error:
+              result.status === 409
+                ? "Map changed on another device"
+                : "Not found",
           },
-        });
-      }
-      if (b.nodes?.length) {
-        await prisma.branchNode.deleteMany({ where: { branchId: branch.id } });
-        await prisma.branchNode.createMany({
-          data: b.nodes.map((n) => ({
-            branchId: branch.id,
-            externalId: n.id as string,
-            title: n.title as string,
-            titleEn: n.titleEn as string,
-            description: n.description as string,
-            descriptionEn: n.descriptionEn as string,
-            year: n.year as number,
-            city: n.city as string,
-            cityEn: n.cityEn as string,
-            lat: n.lat as number,
-            lng: n.lng as number,
-            category: n.category as string,
-            isGhost: (n.isGhost as boolean) ?? false,
-          })),
-        });
-      }
-    }
+      { status: result.status },
+    );
+  } catch (error) {
+    if (
+      error instanceof Prisma.PrismaClientKnownRequestError &&
+      ["P2002", "P2034"].includes(error.code)
+    )
+      return NextResponse.json(
+        { error: "Please reload the latest map" },
+        { status: 409 },
+      );
+    console.error(
+      "[map-save]",
+      error instanceof Error ? error.message : "Failed",
+    );
+    return NextResponse.json(
+      { error: "Could not sync. Your local copy is unchanged." },
+      { status: 503 },
+    );
   }
-
-  return NextResponse.json({ lifeMapId: lifeMap.id });
 }

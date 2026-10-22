@@ -1,0 +1,233 @@
+{
+  "app": {
+    "title": "StarTrace",
+    "subtitle": "Enter your birth year and city, AI reconstructs your entire era",
+    "start": "Start Exploring"
+  },
+  "onboarding": {
+    "step1Title": "Your Era Begins",
+    "step1Subtitle": "Just 3 inputs, and AI will reconstruct your entire era",
+    "birthYear": "Birth Year",
+    "birthCity": "Birth City",
+    "currentCity": "Current City",
+    "generate": "Generate My Era Map",
+    "generating": "AI is reconstructing your era...",
+    "step2Title": "Complete Your Journey",
+    "step2Subtitle": "Answer a few simple questions to enrich your StarTrace",
+    "skip": "Skip",
+    "next": "Next",
+    "done": "Done",
+    "viewMap": "View My StarTrace"
+  },
+  "map": {
+    "title": "My StarTrace",
+    "nodeCount": "{count} era nodes",
+    "clickToExplore": "Click stars to explore memories",
+    "age": "Age {age}",
+    "backToOverview": "Back to Overview",
+    "emptyTitle": "Your universe is waiting",
+    "emptyHint": "Tap ✦ below to plant your first memory"
+  },
+  "detail": {
+    "year": "Year {year}",
+    "age": "You were {age} years old",
+    "close": "Close",
+    "category": {
+      "historical_event": "Historical Event",
+      "pop_culture": "Pop Culture",
+      "city_change": "City Change",
+      "education": "Education",
+      "social": "Social Trend",
+      "technology": "Technology",
+      "personal": "Personal"
+    }
+  },
+  "toolbar": {
+    "memory": "Memory",
+    "insight": "Insight",
+    "explore": "Explore",
+    "timemachine": "TimeMachine",
+    "me": "Me",
+    "save": "Save",
+    "stop": "Stop",
+    "exploreTools": "Explore Tools",
+    "lifeSimulation": "Life Simulation",
+    "flyover3d": "3D Flyover",
+    "account": "Account"
+  },
+  "explore": {
+    "destiny": "Destiny",
+    "destinyDesc": "Find intersections of fate",
+    "graph": "Life Graph",
+    "graphDesc": "Visualize your life panorama",
+    "report": "Life Story",
+    "reportDesc": "Your personal biography",
+    "lifereport": "Data Report",
+    "lifereportDesc": "Quantify your life trajectory",
+    "needNodes": "Need {count} nodes"
+  },
+  "timemachine": {
+    "parallel": "Parallel Life",
+    "parallelDesc": "What if...",
+    "future": "Future Sandbox",
+    "futureDesc": "Simulate...",
+    "emotionalTerrain": "Emotional Terrain",
+    "on": "On",
+    "off": "Off",
+    "startFlyover": "Start Flyover",
+    "stopFlyover": "Stop",
+    "flyoverDesc": "Generate life tour video",
+    "flyingOver": "Flying over your life",
+    "downloadVideo": "Download Video"
+  },
+  "account": {
+    "saveMap": "Save Map",
+    "saveMapDesc": "Register to save forever",
+    "signIn": "Sign In",
+    "signedIn": "Signed in",
+    "signOut": "Sign Out"
+  },
+  "memory": {
+    "title": "Add Personal Memory",
+    "subtitle": "Describe a memory, AI will generate a node",
+    "textTab": "Text",
+    "photoTab": "Photo",
+    "placeholder": "Describe a memory, e.g.: In 2008, I watched the Beijing Olympics opening ceremony with my family on TV. I was in high school in Shanghai...",
+    "dropPhoto": "Click or drop a photo",
+    "submit": "Generate Memory Node",
+    "submitting": "AI analyzing...",
+    "failed": "Failed, please try again"
+  },
+  "coach": {
+    "title": "AI Life Insight",
+    "subtitle": "12 dimensions, deep analysis of your life trajectory",
+    "refresh": "Refresh",
+    "needNodes": "Need at least 5 life nodes to start insights",
+    "analyzing": "AI is analyzing your life trajectory...",
+    "failed": "Analysis failed",
+    "retry": "Retry",
+    "keyTakeaway": "Key Takeaway",
+    "reflectionQuestion": "Reflection Question"
+  },
+  "graph": {
+    "title": "Life Knowledge Graph",
+    "subtitle": "Entity relationship visualization",
+    "loading": "Building life knowledge graph...",
+    "failed": "Generation failed, please retry",
+    "retry": "Retry",
+    "regenerate": "Regenerate"
+  },
+  "structuredReport": {
+    "title": "AI Life Biography",
+    "subtitle": "Your journey, written as a biography",
+    "loading": "AI is writing your biography...",
+    "needNodes": "Need at least 3 life nodes to generate a biography",
+    "failed": "Generation failed, please retry",
+    "retry": "Retry",
+    "regenerate": "Regenerate",
+    "exportPdf": "Export PDF"
+  },
+  "lifeReport": {
+    "title": "My Life Data Report",
+    "stats": "Stats",
+    "aiNarrative": "AI Narrative",
+    "eraNodes": "Era Nodes",
+    "cities": "Cities",
+    "timeSpan": "Time Span",
+    "timeline": "Life Timeline",
+    "bornIn": "Born in {city}",
+    "nowIn": "Now in {city}",
+    "categoryDist": "Memory Type Distribution",
+    "emotionalTones": "Emotional Tones",
+    "top5": "Top 5 Most Significant Events",
+    "footprint": "Life Footprint",
+    "loading": "AI is reading your life...",
+    "failed": "Generation failed, please retry",
+    "retry": "Retry",
+    "regenerate": "Regenerate"
+  },
+  "destiny": {
+    "title": "Destiny Intersection",
+    "subtitle": "Find intersections of fate",
+    "inviteMode": "Generate Invite Code",
+    "joinMode": "Enter Invite Code",
+    "generateCode": "Generate Code",
+    "enterCode": "Enter their invite code",
+    "compare": "Compare",
+    "comparing": "Comparing destinies...",
+    "noOverlap": "Your paths haven't crossed yet"
+  },
+  "branch": {
+    "hide": "Hide",
+    "show": "Show",
+    "remove": "Remove"
+  },
+  "paywall": {
+    "loginToUnlock": "Login to unlock",
+    "benefits": "Unlock after login",
+    "cloudSync": "Cross-device cloud sync",
+    "allAI": "All AI insight features",
+    "permanentStorage": "Permanent life data storage",
+    "registerFree": "Register Free",
+    "alreadyHaveAccount": "Already have an account"
+  },
+  "common": {
+    "loading": "Loading...",
+    "error": "Something went wrong",
+    "retry": "Retry",
+    "close": "Close",
+    "unit": "",
+    "cityUnit": "",
+    "yearUnit": "yrs"
+  },
+  "onThisDay": {
+    "yearsAgo": "{yearsAgo} years ago today",
+    "close": "Close"
+  },
+  "weeklyInsight": {
+    "title": "Weekly Life Insight",
+    "loading": "AI is discovering this week's pattern...",
+    "close": "Close"
+  },
+  "sleepingMemory": {
+    "hint": "A memory is waiting for you ✦",
+    "dismiss": "Got it"
+  },
+  "timeCapsule": {
+    "title": "Time Capsule",
+    "subtitle": "Write to your future self",
+    "placeholder": "Write to your future self…",
+    "unlockYear": "Unlock in",
+    "seal": "Seal Time Capsule ⏰",
+    "sealed": "✓ Sealed in your map",
+    "close": "Close"
+  },
+  "connectionSuggest": {
+    "title": "AI Connection Discovery",
+    "subtitle": "AI analyzes potential links between your life events",
+    "analyzing": "AI is analyzing your life journey...",
+    "allDone": "All suggestions processed",
+    "accept": "Accept",
+    "skip": "Skip",
+    "retry": "Retry",
+    "failed": "Analysis failed, try again",
+    "causal": "Causal",
+    "geographical": "Geographic",
+    "chronological": "Chronological"
+  },
+  "streak": {
+    "days": "{count}-day streak",
+    "tooltip": "Consecutive days recorded"
+  },
+  "language": {
+    "zh": "中文",
+    "en": "English"
+  },
+  "dailyDiscovery": {
+    "title": "Today's Discovery",
+    "close": "Close"
+  },
+  "milestone": {
+    "reached": "Milestone Reached"
+  }
+}

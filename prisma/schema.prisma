@@ -14,8 +14,27 @@ model User {
   createdAt    DateTime  @default(now()) @map("created_at")
   updatedAt    DateTime  @updatedAt @map("updated_at")
   lifeMaps     LifeMap[]
+  spaceSignals SpaceSignal[]
 
   @@map("users")
+}
+
+model SpaceSignal {
+  id        String   @id @default(cuid())
+  userId    String   @map("user_id")
+  nodeId    String   @map("node_id")
+  year      Int
+  city      String
+  cityKey   String   @map("city_key")
+  alias     String
+  message   String
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, nodeId])
+  @@index([cityKey, year])
+  @@map("space_signals")
 }
 
 model LifeMap {
@@ -27,6 +46,8 @@ model LifeMap {
   currentCity   String       @map("current_city")
   currentCityEn String       @map("current_city_en")
   locale        String       @default("zh")
+  snapshot      Json?
+  revision      Int          @default(0)
   createdAt     DateTime     @default(now()) @map("created_at")
   updatedAt     DateTime     @updatedAt @map("updated_at")
   user          User         @relation(fields: [userId], references: [id], onDelete: Cascade)
@@ -151,4 +172,34 @@ model OtpCode {
 
   @@index([phone])
   @@map("otp_codes")
+}
+
+model IntersectionInvite {
+  id           String   @id @default(cuid())
+  code         String   @unique
+  nodesSummary Json     @map("nodes_summary")
+  expiresAt    DateTime @map("expires_at")
+  createdAt    DateTime @default(now()) @map("created_at")
+
+  @@index([code])
+  @@map("intersection_invites")
+}
+
+model ShareLink {
+  id          String   @id @default(cuid())
+  shortcode   String   @unique
+  userId      String   @map("user_id")
+  lifeMapId   String   @map("life_map_id")
+  privacy     String   @default("public")
+  title       String?
+  description String?
+  snapshot    Json?
+  views       Int      @default(0)
+  isActive    Boolean  @default(true) @map("is_active")
+  createdAt   DateTime @default(now()) @map("created_at")
+  updatedAt   DateTime @updatedAt @map("updated_at")
+
+  @@index([shortcode])
+  @@index([userId])
+  @@map("share_links")
 }

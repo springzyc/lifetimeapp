@@ -1,0 +1,233 @@
+{
+  "app": {
+    "title": "星迹",
+    "subtitle": "输入出生年份和城市，AI 帮你重建一整个时代的记忆",
+    "start": "开始探索"
+  },
+  "onboarding": {
+    "step1Title": "你的时代起点 ✦",
+    "step1Subtitle": "只需 3 个信息，AI 就能为你重建整个时代",
+    "birthYear": "出生年份",
+    "birthCity": "出生城市",
+    "currentCity": "现居城市",
+    "generate": "生成我的时代图谱",
+    "generating": "AI 正在重建你的时代...",
+    "step2Title": "让轨迹更完整",
+    "step2Subtitle": "回答几个简单问题，你的星迹会更完整",
+    "skip": "跳过",
+    "next": "下一步",
+    "done": "完成",
+    "viewMap": "查看我的星迹"
+  },
+  "map": {
+    "title": "我的星迹",
+    "nodeCount": "{count} 个时代节点",
+    "clickToExplore": "点击星点探索记忆",
+    "age": "{age} 岁",
+    "backToOverview": "返回全景",
+    "emptyTitle": "你的宇宙正在等待",
+    "emptyHint": "点击下方 ✦ 种下你的第一段记忆"
+  },
+  "detail": {
+    "year": "{year} 年",
+    "age": "你当时 {age} 岁",
+    "close": "关闭",
+    "category": {
+      "historical_event": "历史事件",
+      "pop_culture": "流行文化",
+      "city_change": "城市变迁",
+      "education": "教育",
+      "social": "社会趋势",
+      "technology": "科技",
+      "personal": "个人经历"
+    }
+  },
+  "toolbar": {
+    "memory": "回忆",
+    "insight": "洞察",
+    "explore": "探索",
+    "timemachine": "时光机",
+    "me": "我的",
+    "save": "保存",
+    "stop": "停止",
+    "exploreTools": "探索工具",
+    "lifeSimulation": "人生推演",
+    "flyover3d": "3D 回顾",
+    "account": "账户"
+  },
+  "explore": {
+    "destiny": "缘分交叉",
+    "destinyDesc": "发现命运的交集",
+    "graph": "人生关系网",
+    "graphDesc": "可视化人生全景",
+    "report": "人生故事书",
+    "reportDesc": "你的专属人生传记",
+    "lifereport": "数据报告",
+    "lifereportDesc": "量化你的人生轨迹",
+    "needNodes": "需要 {count} 个节点"
+  },
+  "timemachine": {
+    "parallel": "平行人生",
+    "parallelDesc": "如果当初…",
+    "future": "未来沙盘",
+    "futureDesc": "推演未来…",
+    "emotionalTerrain": "情感地形",
+    "on": "已开启",
+    "off": "已关闭",
+    "startFlyover": "开始飞越",
+    "stopFlyover": "停止飞越",
+    "flyoverDesc": "生成人生漫游视频",
+    "flyingOver": "人生飞越中",
+    "downloadVideo": "下载视频"
+  },
+  "account": {
+    "saveMap": "保存地图",
+    "saveMapDesc": "登录后跨设备同步",
+    "signIn": "登录",
+    "signedIn": "已登录",
+    "signOut": "退出登录"
+  },
+  "memory": {
+    "title": "添加个人记忆",
+    "subtitle": "描述一段记忆，AI 将生成节点",
+    "textTab": "文字描述",
+    "photoTab": "上传照片",
+    "placeholder": "描述一段记忆，例如：2008年北京奥运会开幕，我和家人守在电视前激动地看完全程，那时我在上海读高中...",
+    "dropPhoto": "点击或拖拽上传照片",
+    "submit": "生成记忆节点",
+    "submitting": "AI 解析中...",
+    "failed": "解析失败，请重试"
+  },
+  "coach": {
+    "title": "AI 人生洞察",
+    "subtitle": "12 个维度，深度解读你的人生轨迹",
+    "refresh": "换一批",
+    "needNodes": "至少需要 5 个人生节点才能开始洞察",
+    "analyzing": "AI 正在分析你的人生轨迹...",
+    "failed": "分析失败",
+    "retry": "重试",
+    "keyTakeaway": "核心启示",
+    "reflectionQuestion": "反思问题"
+  },
+  "graph": {
+    "title": "人生知识图谱",
+    "subtitle": "实体关系可视化",
+    "loading": "正在构建人生知识图谱...",
+    "failed": "生成失败，请重试",
+    "retry": "重试",
+    "regenerate": "重新生成"
+  },
+  "structuredReport": {
+    "title": "AI 全景人生报告",
+    "subtitle": "你的人生，用文字书写成传记",
+    "loading": "AI 正在撰写你的人生传记...",
+    "needNodes": "至少需要 3 个人生节点才能生成传记报告",
+    "failed": "生成失败，请重试",
+    "retry": "重试",
+    "regenerate": "重新生成",
+    "exportPdf": "导出 PDF"
+  },
+  "lifeReport": {
+    "title": "我的人生数据报告",
+    "stats": "数据统计",
+    "aiNarrative": "AI 叙事",
+    "eraNodes": "时代节点",
+    "cities": "跨越城市",
+    "timeSpan": "时间跨度",
+    "timeline": "人生时间轴",
+    "bornIn": "出生于 {city}",
+    "nowIn": "现居 {city}",
+    "categoryDist": "记忆类型分布",
+    "emotionalTones": "情感色彩",
+    "top5": "最重要的 5 个时代节点",
+    "footprint": "人生足迹",
+    "loading": "AI 正在解读你的人生...",
+    "failed": "生成失败，请重试",
+    "retry": "重试",
+    "regenerate": "重新生成"
+  },
+  "destiny": {
+    "title": "命运交叉点",
+    "subtitle": "发现命运的交集",
+    "inviteMode": "生成邀请码",
+    "joinMode": "输入邀请码",
+    "generateCode": "生成邀请码",
+    "enterCode": "请输入对方的邀请码",
+    "compare": "开始比对",
+    "comparing": "正在比对命运...",
+    "noOverlap": "你们的人生轨迹暂未交叉"
+  },
+  "branch": {
+    "hide": "隐藏",
+    "show": "显示",
+    "remove": "删除"
+  },
+  "paywall": {
+    "loginToUnlock": "登录即可解锁",
+    "benefits": "登录后解锁",
+    "cloudSync": "跨设备数据云同步",
+    "allAI": "所有 AI 洞察功能",
+    "permanentStorage": "跨设备同步与备份",
+    "registerFree": "免费注册",
+    "alreadyHaveAccount": "已有账号，去登录"
+  },
+  "common": {
+    "loading": "加载中...",
+    "error": "出错了",
+    "retry": "重试",
+    "close": "关闭",
+    "unit": "个",
+    "cityUnit": "座",
+    "yearUnit": "年"
+  },
+  "onThisDay": {
+    "yearsAgo": "回看 {yearsAgo} 年前",
+    "close": "关闭"
+  },
+  "weeklyInsight": {
+    "title": "本周人生洞察",
+    "loading": "AI 正在发现本周规律...",
+    "close": "关闭"
+  },
+  "sleepingMemory": {
+    "hint": "一段记忆在等你 ✦",
+    "dismiss": "知道了"
+  },
+  "timeCapsule": {
+    "title": "时间胶囊",
+    "subtitle": "写信给未来的自己",
+    "placeholder": "写下你想对未来自己说的话…",
+    "unlockYear": "开启年份",
+    "seal": "封存时光胶囊 ⏰",
+    "sealed": "✓ 已封存到星图",
+    "close": "关闭"
+  },
+  "connectionSuggest": {
+    "title": "AI 关联发现",
+    "subtitle": "AI 分析你的人生事件间的潜在关联",
+    "analyzing": "AI 正在分析你的人生轨迹...",
+    "allDone": "已处理完所有建议",
+    "accept": "添加",
+    "skip": "忽略",
+    "retry": "重试",
+    "failed": "分析失败，请重试",
+    "causal": "因果",
+    "geographical": "地理",
+    "chronological": "时间"
+  },
+  "streak": {
+    "days": "连续 {count} 天",
+    "tooltip": "连续记录天数"
+  },
+  "language": {
+    "zh": "中文",
+    "en": "English"
+  },
+  "dailyDiscovery": {
+    "title": "今日发现",
+    "close": "关闭"
+  },
+  "milestone": {
+    "reached": "里程碑达成"
+  }
+}

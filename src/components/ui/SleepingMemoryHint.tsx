@@ -6,6 +6,7 @@ import { useLifeMapStore } from '@/store/useLifeMapStore';
 import { useOnboardingStore } from '@/store/useOnboardingStore';
 import { CATEGORY_COLORS } from '@/types/node';
 import type { EraNode } from '@/types/node';
+import { isTodaysHighlight } from '@/lib/dailyHighlight';
 
 const THIRTY_DAYS_MS = 30 * 24 * 60 * 60 * 1000;
 const SHOW_DELAY_MS = 8000;
@@ -52,6 +53,8 @@ export function SleepingMemoryHint({ locale }: Props) {
     } catch { /* ignore */ }
 
     const timer = setTimeout(() => {
+      // Daily highlight gate: surface only if winner today is 'sleeping'
+      if (!isTodaysHighlight('sleeping')) return;
       const currentNodes = useLifeMapStore.getState().nodes;
       const found = findSleepingNode(currentNodes);
       if (found) {
@@ -61,7 +64,7 @@ export function SleepingMemoryHint({ locale }: Props) {
       }
     }, SHOW_DELAY_MS);
 
-    return () => clearTimeout(timer);
+    return () => { clearTimeout(timer); hasScheduledRef.current = false; };
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [step, nodes.length]);
 

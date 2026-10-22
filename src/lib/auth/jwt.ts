@@ -15,7 +15,7 @@ export async function signToken(payload: JWTPayload): Promise<string> {
   return new SignJWT(payload as unknown as Record<string, unknown>)
     .setProtectedHeader({ alg: 'HS256' })
     .setIssuedAt()
-    .setExpirationTime(process.env.JWT_EXPIRES_IN ?? '30d')
+    .setExpirationTime(SESSION_DURATION)
     .sign(SECRET);
 }
 
@@ -45,6 +45,9 @@ export interface CookieOptions {
   path: string;
 }
 
+const SESSION_MAX_AGE = 60 * 60 * 24 * 30; // 30 days in seconds — used for cookie maxAge
+const SESSION_DURATION = '30d'; // jose duration string — used for JWT expiry
+
 export function setSessionCookie(token: string): CookieOptions {
   return {
     name: COOKIE_NAME,
@@ -52,7 +55,19 @@ export function setSessionCookie(token: string): CookieOptions {
     httpOnly: true,
     secure: process.env.NODE_ENV === 'production',
     sameSite: 'lax',
-    maxAge: 60 * 60 * 24 * 30,
+    maxAge: SESSION_MAX_AGE,
+    path: '/',
+  };
+}
+
+export function clearSessionCookie(): CookieOptions {
+  return {
+    name: COOKIE_NAME,
+    value: '',
+    httpOnly: true,
+    secure: process.env.NODE_ENV === 'production',
+    sameSite: 'lax',
+    maxAge: 0,
     path: '/',
   };
 }

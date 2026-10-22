@@ -16,7 +16,7 @@ function generateOtp(): string {
   return String(Math.floor(100000 + Math.random() * 900000));
 }
 
-export async function sendOtp(phone: string): Promise<{ ok: boolean; code?: string; error?: string }> {
+export async function sendOtp(phone: string): Promise<{ ok: boolean; code?: string; error?: string; rateLimited?: boolean }> {
   // Rate-limit: max 1 OTP per minute per phone
   const recent = await prisma.otpCode.findFirst({
     where: {
@@ -24,14 +24,14 @@ export async function sendOtp(phone: string): Promise<{ ok: boolean; code?: stri
       createdAt: { gt: new Date(Date.now() - 60_000) },
     },
   });
-  if (recent) return { ok: false, error: '请60秒后再试' };
+  if (recent) return { ok: false, rateLimited: true, error: '请60秒后再试' };
 
   const code = generateOtp();
   const expiresAt = new Date(Date.now() + 5 * 60_000);
 
   await prisma.otpCode.create({ data: { phone, code, expiresAt } });
 
-  if (process.env.NODE_ENV === 'development') {
+  if (process.env.NEXT_PUBLIC_DEV_OTP === 'true') {
     console.log(`[SMS-DEV] OTP for ${phone}: ${code}`);
     return { ok: true, code };
   }
@@ -65,7 +65,7 @@ export async function verifyOtp(phone: string, code: string): Promise<boolean> {
   });
   if (!otp) return false;
 
-  // Increment attempt count first
+  // Increment attempt count first (regardless of whether code matches)
   const updated = await prisma.otpCode.update({
     where: { id: otp.id },
     data: { attempts: { increment: 1 } },
@@ -80,6 +80,10 @@ export async function verifyOtp(phone: string, code: string): Promise<boolean> {
 
   if (otp.code !== code) return false;
 
-  await prisma.otpCode.update({ where: { id: otp.id }, data: { used: true } });
-  return true;
+  // Atomic mark-as-used: only succeeds if still unused (prevents concurrent verify race)
+  const { count } = await prisma.otpCode.updateMany({
+    where: { id: otp.id, used: false },
+    data: { used: true },
+  });
+  return count === 1;
 }

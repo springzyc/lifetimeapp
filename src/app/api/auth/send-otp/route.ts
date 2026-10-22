@@ -17,11 +17,13 @@ export async function POST(req: NextRequest) {
 
   const result = await sendOtp(phone as string);
   if (!result.ok) {
-    return NextResponse.json({ error: result.error }, { status: 429 });
+    const status = result.rateLimited ? 429 : 502;
+    return NextResponse.json({ error: result.error }, { status });
   }
-  // In development, return the OTP code directly for easy testing
+  // Only expose devCode when explicitly opted in via env var — never rely on NODE_ENV
+  // which can differ between build time and runtime (e.g. staging built with NODE_ENV=development)
   return NextResponse.json(
-    process.env.NODE_ENV === 'development'
+    process.env.NEXT_PUBLIC_DEV_OTP === 'true'
       ? { ok: true, devCode: result.code }
       : { ok: true }
   );

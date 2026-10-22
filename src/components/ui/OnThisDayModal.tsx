@@ -1,52 +1,75 @@
-'use client';
+"use client";
 
-import { useEffect, useState } from 'react';
-import { X, Clock } from 'lucide-react';
-import { useLifeMapStore } from '@/store/useLifeMapStore';
-import { useOnboardingStore } from '@/store/useOnboardingStore';
-import { CATEGORY_COLORS } from '@/types/node';
-import type { EraNode } from '@/types/node';
+import { useEffect, useRef, useState } from "react";
+import { X, Clock } from "lucide-react";
+import { usePersonalMemories } from "@/hooks/usePersonalMemories";
+import { isPersonalMemory } from "@/lib/memories";
+import { useLifeMapStore } from "@/store/useLifeMapStore";
+import { useOnboardingStore } from "@/store/useOnboardingStore";
+import { useFlyoverStore } from "@/store/useFlyoverStore";
+import { CATEGORY_COLORS } from "@/types/node";
+import type { EraNode } from "@/types/node";
+import { isTodaysHighlight } from "@/lib/dailyHighlight";
 
-const GOLD = '#C9A84C';
-const LOOK_BACK_YEARS = [1, 2, 3, 5, 10];
-const STORAGE_KEY = 'starchart_on_this_day_';
+const GOLD = "#C9A84C";
 
-function getTodayKey() {
-  return new Date().toISOString().slice(0, 10); // YYYY-MM-DD
-}
-
-function findOnThisDayNode(nodes: EraNode[]): { node: EraNode; yearsAgo: number } | null {
+function findOnThisDayNode(
+  nodes: EraNode[],
+): { node: EraNode; yearsAgo: number } | null {
   const currentYear = new Date().getFullYear();
-  for (const yearsAgo of LOOK_BACK_YEARS) {
-    const targetYear = currentYear - yearsAgo;
-    const candidates = nodes.filter((n) => n.year === targetYear);
-    if (candidates.length === 0) continue;
-    const best = candidates.reduce((a, b) => b.importance > a.importance ? b : a);
-    return { node: best, yearsAgo };
-  }
-  return null;
+  // Any node from at least 1 year ago — prefer round anniversaries, then pick most important
+  const candidates = nodes
+    .map((n) => ({ node: n, yearsAgo: currentYear - n.year }))
+    .filter(({ yearsAgo }) => yearsAgo >= 1);
+  if (candidates.length === 0) return null;
+  // Boost nodes on round anniversaries (5, 10, 15, 20...) so they surface first
+  const ROUND = [1, 2, 3, 5, 10, 15, 20, 25, 30];
+  const round = candidates.filter(({ yearsAgo }) => ROUND.includes(yearsAgo));
+  const pool = round.length > 0 ? round : candidates;
+  return pool.reduce((a, b) => (b.node.importance > a.node.importance ? b : a));
 }
 
-interface Props { locale: string; }
+interface Props {
+  locale: string;
+}
 
 export function OnThisDayModal({ locale }: Props) {
-  const nodes = useLifeMapStore((s) => s.nodes);
+  const nodes = usePersonalMemories();
   const step = useOnboardingStore((s) => s.step);
-  const [match, setMatch] = useState<{ node: EraNode; yearsAgo: number } | null>(null);
+  const isManualOpen = useFlyoverStore((s) => s.isOnThisDayOpen);
+  const setOnThisDayOpen = useFlyoverStore((s) => s.setOnThisDayOpen);
+  const [match, setMatch] = useState<{
+    node: EraNode;
+    yearsAgo: number;
+  } | null>(null);
   const [visible, setVisible] = useState(false);
+  const hasScheduledRef = useRef(false);
 
-  const isZh = locale !== 'en';
+  const isZh = locale !== "en";
 
+  // Manual open from Explore panel — bypass daily gate
   useEffect(() => {
-    if (step !== 'complete' || nodes.length < 2) return;
+    if (!isManualOpen) return;
+    const currentNodes = useLifeMapStore
+      .getState()
+      .nodes.filter(isPersonalMemory);
+    const found = findOnThisDayNode(currentNodes);
+    setMatch(found);
+    setVisible(true);
+  }, [isManualOpen]);
 
-    const todayKey = STORAGE_KEY + getTodayKey();
-    try {
-      if (localStorage.getItem(todayKey)) return;
-    } catch { /* private browsing — show the modal anyway */ }
+  // Auto-show once per session on load (no daily gate — fires every visit)
+  useEffect(() => {
+    if (step !== "complete" || nodes.length < 2) return;
+    if (hasScheduledRef.current) return;
+    hasScheduledRef.current = true;
 
     const timer = setTimeout(() => {
-      const currentNodes = useLifeMapStore.getState().nodes;
+      // Daily highlight gate: surface only if winner today is 'onThisDay'
+      if (!isTodaysHighlight("onThisDay")) return;
+      const currentNodes = useLifeMapStore
+        .getState()
+        .nodes.filter(isPersonalMemory);
       const found = findOnThisDayNode(currentNodes);
       if (found) {
         setMatch(found);
@@ -54,13 +77,16 @@ export function OnThisDayModal({ locale }: Props) {
       }
     }, 3000);
 
-    return () => clearTimeout(timer);
-  // eslint-disable-next-line react-hooks/exhaustive-deps
+    return () => {
+      clearTimeout(timer);
+      hasScheduledRef.current = false;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [step, nodes.length]);
 
   const handleClose = () => {
     setVisible(false);
-    try { localStorage.setItem(STORAGE_KEY + getTodayKey(), '1'); } catch { /* ignore */ }
+    if (isManualOpen) setOnThisDayOpen(false);
   };
 
   if (!visible || !match) return null;
@@ -73,40 +99,67 @@ export function OnThisDayModal({ locale }: Props) {
   return (
     <div
       className="fixed bottom-24 left-1/2 -translate-x-1/2 z-50 animate-modal-in"
-      style={{ width: 'min(92vw, 380px)' }}
+      style={{ width: "min(92vw, 380px)" }}
     >
       <div
         style={{
-          background: 'rgba(7,7,20,0.97)',
+          background: "rgba(7,7,20,0.97)",
           border: `1px solid ${GOLD}30`,
           borderRadius: 20,
           boxShadow: `0 20px 80px rgba(0,0,0,0.7), 0 0 60px ${GOLD}10`,
-          overflow: 'hidden',
+          overflow: "hidden",
         }}
       >
         {/* Gold hairline */}
-        <div style={{ height: 1, background: `linear-gradient(90deg, transparent, ${GOLD}60, transparent)` }} />
+        <div
+          style={{
+            height: 1,
+            background: `linear-gradient(90deg, transparent, ${GOLD}60, transparent)`,
+          }}
+        />
 
-        <div style={{ padding: '16px 18px 18px' }}>
+        <div style={{ padding: "16px 18px 18px" }}>
           {/* Header */}
           <div className="flex items-center justify-between mb-3">
             <div className="flex items-center gap-2">
               <div
                 style={{
-                  width: 32, height: 32, borderRadius: 10,
-                  background: `${GOLD}15`, border: `1px solid ${GOLD}35`,
-                  display: 'flex', alignItems: 'center', justifyContent: 'center',
+                  width: 32,
+                  height: 32,
+                  borderRadius: 10,
+                  background: `${GOLD}15`,
+                  border: `1px solid ${GOLD}35`,
+                  display: "flex",
+                  alignItems: "center",
+                  justifyContent: "center",
                 }}
               >
                 <Clock size={15} style={{ color: GOLD }} />
               </div>
-              <p style={{ fontSize: 11, color: GOLD, fontWeight: 700, letterSpacing: '0.12em', textTransform: 'uppercase' }}>
-                {isZh ? `${yearsAgo} 年前的今天` : `${yearsAgo} year${yearsAgo > 1 ? 's' : ''} ago today`}
+              <p
+                style={{
+                  fontSize: 11,
+                  color: GOLD,
+                  fontWeight: 700,
+                  letterSpacing: "0.12em",
+                  textTransform: "uppercase",
+                }}
+              >
+                {isZh
+                  ? `${yearsAgo} 年前`
+                  : `${yearsAgo} year${yearsAgo > 1 ? "s" : ""} ago`}
               </p>
             </div>
             <button
               onClick={handleClose}
-              style={{ color: 'rgba(255,255,255,0.3)', background: 'none', border: 'none', cursor: 'pointer', padding: 6 }}
+              aria-label="关闭回顾 / Close reflection"
+              style={{
+                color: "rgba(255,255,255,0.3)",
+                background: "none",
+                border: "none",
+                cursor: "pointer",
+                padding: 6,
+              }}
             >
               <X size={14} />
             </button>
@@ -118,29 +171,59 @@ export function OnThisDayModal({ locale }: Props) {
               background: `${color}08`,
               border: `1px solid ${color}20`,
               borderRadius: 14,
-              padding: '12px 14px',
+              padding: "12px 14px",
             }}
           >
             <div className="flex items-start gap-2.5">
               <div
-                style={{ width: 8, height: 8, borderRadius: '50%', background: color, boxShadow: `0 0 8px ${color}`, marginTop: 4, flexShrink: 0 }}
+                style={{
+                  width: 8,
+                  height: 8,
+                  borderRadius: "50%",
+                  background: color,
+                  boxShadow: `0 0 8px ${color}`,
+                  marginTop: 4,
+                  flexShrink: 0,
+                }}
               />
               <div>
-                <p style={{ fontSize: 15, fontWeight: 700, color: 'rgba(255,252,245,0.92)', lineHeight: 1.4 }}>
+                <p
+                  style={{
+                    fontSize: 15,
+                    fontWeight: 700,
+                    color: "rgba(255,252,245,0.92)",
+                    lineHeight: 1.4,
+                  }}
+                >
                   {title}
                 </p>
-                <p style={{ fontSize: 12, color: 'rgba(255,255,255,0.4)', marginTop: 4 }}>
-                  {node.year} · {city} · {isZh ? `${node.userAge}岁` : `Age ${node.userAge}`}
+                <p
+                  style={{
+                    fontSize: 12,
+                    color: "rgba(255,255,255,0.4)",
+                    marginTop: 4,
+                  }}
+                >
+                  {node.year} · {city} ·{" "}
+                  {isZh ? `${node.userAge}岁` : `Age ${node.userAge}`}
                 </p>
               </div>
             </div>
           </div>
 
           {/* CTA */}
-          <p style={{ fontSize: 11, color: 'rgba(255,255,255,0.25)', textAlign: 'center', marginTop: 12, lineHeight: 1.6 }}>
+          <p
+            style={{
+              fontSize: 11,
+              color: "rgba(255,255,255,0.25)",
+              textAlign: "center",
+              marginTop: 12,
+              lineHeight: 1.6,
+            }}
+          >
             {isZh
-              ? '关闭后，可在星图中找到这段记忆 ✦'
-              : 'Close to find this memory on your star map ✦'}
+              ? "回到时间线，可以继续补充这段经历。"
+              : "Return to the timeline to add to this memory."}
           </p>
         </div>
       </div>

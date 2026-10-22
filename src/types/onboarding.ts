@@ -26,4 +26,4 @@ export interface GuidedQuestion {
   category: 'location' | 'education' | 'career' | 'lifestyle';
 }
 
-export type OnboardingStep = 'birth_info' | 'questions' | 'deep_input' | 'complete';
+export type OnboardingStep = 'birth_info' | 'questions' | 'seeding' | 'prediction' | 'deep_input' | 'complete';

@@ -79,11 +79,15 @@ export function useStreak(): StreakState {
 export function bumpStreakDirect() {
   try {
     const today = toDateStr();
+    const yesterday = localDaysAgo(1);
     const lastDate = localStorage.getItem(KEY_LAST) ?? '';
     if (lastDate === today) return; // already counted today
 
+    // I1 fix: reset streak if gap > 1 day (same logic as useStreak init)
+    // so bumpStreakDirect is safe to call before useStreak mounts
     const stored = Number(localStorage.getItem(KEY_COUNT) ?? 0);
-    const newCount = stored + 1;
+    const isConsecutive = lastDate === '' || lastDate === yesterday;
+    const newCount = isConsecutive ? stored + 1 : 1;
     localStorage.setItem(KEY_COUNT, String(newCount));
     localStorage.setItem(KEY_LAST, today);
 

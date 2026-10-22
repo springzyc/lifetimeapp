@@ -1,427 +1,364 @@
-'use client';
-
-import { useState, useEffect, useRef, useCallback } from 'react';
-import { X, MapPin, Clock, Star, Pencil, Check, Link2, ChevronLeft, ChevronRight, GitBranch } from 'lucide-react';
-import { useLifeMapStore } from '@/store/useLifeMapStore';
-import { useBranchStore } from '@/store/useBranchStore';
-import { CATEGORY_COLORS } from '@/types/node';
-import type { EmotionalTone } from '@/types/node';
-
-const TONE_BADGE: Record<string, { label: string; labelEn: string; color: string; emoji: string }> = {
-  warm:     { label: '温暖',  labelEn: 'Warm',     color: '#FF8C42', emoji: '🌅' },
-  exciting: { label: '激动',  labelEn: 'Exciting',  color: '#C77DFF', emoji: '⚡' },
-  cool:     { label: '平静',  labelEn: 'Calm',      color: '#48CAE4', emoji: '🌊' },
-  neutral:  { label: '平淡',  labelEn: 'Neutral',   color: '#94A3B8', emoji: '☁️' },
-};
-
-// Dot grid for importance visualization (10 dots)
-function ImportanceDots({ value, color }: { value: number; color: string }) {
-  return (
-    <div className="flex items-center gap-1">
-      {Array.from({ length: 10 }, (_, i) => (
-        <div
-          key={i}
-          className="rounded-full transition-all duration-500"
-          style={{
-            width: i < value ? 6 : 5,
-            height: i < value ? 6 : 5,
-            background: i < value ? color : 'rgba(255,255,255,0.08)',
-            boxShadow: i < value && i >= value - 2 ? `0 0 6px ${color}80` : 'none',
-            opacity: i < value ? (0.5 + (i / value) * 0.5) : 1,
-          }}
-        />
-      ))}
-    </div>
-  );
-}
-
-interface NodeDetailCardProps {
+"use client";
+import { useEffect, useRef, useState } from "react";
+import {
+  X,
+  Pencil,
+  ChevronLeft,
+  ChevronRight,
+  Trash2,
+  Expand,
+  Minimize,
+} from "lucide-react";
+import { useLifeMapStore } from "@/store/useLifeMapStore";
+import { useOnboardingStore } from "@/store/useOnboardingStore";
+import { useBranchStore } from "@/store/useBranchStore";
+import { useWorkspaceStore } from "@/store/useWorkspaceStore";
+import { LifePostcardButton } from "./LifePostcard";
+import { SpacetimePeople } from "./SpacetimePeople";
+import { MemoryEditor } from "./MemoryEditor";
+import { memorySource, SOURCE_LABELS, memoryDate } from "@/lib/memories";
+import { useDisplayStore } from "@/store/useDisplayStore";
+import { useMemoryRediscovery } from "@/hooks/useMemoryRediscovery";
+import { analyzeMemory } from "@/lib/analyzeMemory";
+import type { EraNode } from "@/types/node";
+export function NodeDetailCard({
+  locale,
+  readOnly = false,
+}: {
   locale: string;
-  translations: {
-    close: string;
-    categories: Record<string, string>;
-  };
-}
-
-export function NodeDetailCard({ locale, translations }: NodeDetailCardProps) {
-  const { nodes, connections, selectedNodeId, setSelectedNode, updateNode } = useLifeMapStore();
-  const { setParallelPanelOpen, setParallelAnchorNodeId } = useBranchStore();
+  readOnly?: boolean;
+  translations?: unknown;
+}) {
+  const {
+    nodes,
+    connections,
+    selectedNodeId,
+    setSelectedNode,
+    updateNode,
+    removeNode,
+  } = useLifeMapStore();
+  const rediscoveryNodeId = useDisplayStore((s) => s.rediscoveryNodeId);
+  const question = useDisplayStore((s) => s.rediscoveryQuestion);
+  const rediscover = useMemoryRediscovery(locale);
+  const profile = useOnboardingStore((s) => s.profile);
+  const demo = useWorkspaceStore((s) => s.isDemo);
+  const [editing, setEditing] = useState<EraNode | null>(null);
+  const [expanded, setExpanded] = useState(false);
+  const [rediscoverySaved, setRediscoverySaved] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const abort = useRef<AbortController | null>(null);
+  const ref = useRef<HTMLElement>(null);
+  const en = locale === "en";
   const node = nodes.find((n) => n.id === selectedNodeId);
-
-  const [isEditing, setIsEditing] = useState(false);
-  const [editTitle, setEditTitle] = useState('');
-  const [editDesc, setEditDesc] = useState('');
-  const [editTone, setEditTone] = useState<EmotionalTone>('neutral');
-  const [editImportance, setEditImportance] = useState(5);
-
-  // Sort nodes by year for prev/next navigation
-  const sortedNodes = [...nodes].sort((a, b) => a.year - b.year);
-  const currentIndex = sortedNodes.findIndex((n) => n.id === selectedNodeId);
-  const prevNode = currentIndex > 0 ? sortedNodes[currentIndex - 1] : null;
-  const nextNode = currentIndex < sortedNodes.length - 1 ? sortedNodes[currentIndex + 1] : null;
-
-  // Swipe left/right to navigate between nodes
-  const touchStartX = useRef<number | null>(null);
-  const onTouchStart = useCallback((e: React.TouchEvent) => {
-    touchStartX.current = e.touches[0].clientX;
-  }, []);
-  const onTouchEnd = useCallback((e: React.TouchEvent) => {
-    if (touchStartX.current === null) return;
-    const dx = e.changedTouches[0].clientX - touchStartX.current;
-    if (dx < -60 && nextNode) setSelectedNode(nextNode.id);   // swipe left → newer
-    else if (dx > 60 && prevNode) setSelectedNode(prevNode.id); // swipe right → older
-    touchStartX.current = null;
-  }, [nextNode, prevNode, setSelectedNode]);
-
   useEffect(() => {
-    setIsEditing(false);
-  }, [selectedNodeId]);
-
+    setEditing(null);
+    setRediscoverySaved(false);
+    setError("");
+    abort.current?.abort();
+    setBusy(false);
+    ref.current?.focus({ preventScroll: true });
+    const body = ref.current?.querySelector<HTMLElement>(".panel-body");
+    if (body) body.scrollTop = 0;
+    if (selectedNodeId && !readOnly)
+      try {
+        localStorage.setItem(
+          `starchart_node_visited_${selectedNodeId}`,
+          String(Date.now()),
+        );
+      } catch {}
+  }, [selectedNodeId, readOnly]);
   useEffect(() => {
-    if (!node) return;
-    try {
-      localStorage.setItem(`starchart_node_visited_${node.id}`, String(Date.now()));
-    } catch { /* private browsing — ignore */ }
-  }, [node?.id]);
-
+    const key = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        abort.current?.abort();
+        setSelectedNode(null);
+      }
+    };
+    document.addEventListener("keydown", key);
+    return () => {
+      document.removeEventListener("keydown", key);
+      abort.current?.abort();
+    };
+  }, [setSelectedNode]);
   if (!node) return null;
-
-  const isEn = locale === 'en';
-
-  const handleBranchFrom = () => {
-    setSelectedNode(null);
-    setParallelAnchorNodeId(node.id);
-    setParallelPanelOpen(true);
-  };
-  const title = isEn ? node.titleEn : node.title;
-  const description = isEn ? node.descriptionEn : node.description;
-  const city = isEn ? node.cityEn : node.city;
-  const categoryLabel = translations.categories[node.category] || node.category;
-  const color = CATEGORY_COLORS[node.category];
-  const tone = TONE_BADGE[node.emotionalTone];
-
-  const startEdit = () => {
-    setEditTitle(title);
-    setEditDesc(description);
-    setEditTone(node.emotionalTone);
-    setEditImportance(node.importance);
-    setIsEditing(true);
-  };
-
-  const saveEdit = () => {
-    const updates: Record<string, unknown> = { emotionalTone: editTone, importance: editImportance };
-    if (isEn) {
-      updates.titleEn = editTitle;
-      updates.descriptionEn = editDesc;
-    } else {
-      updates.title = editTitle;
-      updates.description = editDesc;
+  const ordered = [...nodes].sort((a, b) => a.year - b.year),
+    index = ordered.findIndex((n) => n.id === node.id);
+  const source = memorySource(node),
+    title = en ? node.titleEn || node.title : node.title;
+  const linked = nodes.filter((n) =>
+    connections.some(
+      (c) =>
+        (c.fromNodeId === node.id && c.toNodeId === n.id) ||
+        (c.toNodeId === node.id && c.fromNodeId === n.id),
+    ),
+  );
+  async function organize() {
+    if (!node || !profile) return;
+    const c = new AbortController();
+    abort.current = c;
+    setBusy(true);
+    setError("");
+    try {
+      setEditing(await analyzeMemory(node, profile, locale, c.signal));
+    } catch (e) {
+      if (!c.signal.aborted)
+        setError(e instanceof Error ? e.message : "Try again");
+    } finally {
+      if (!c.signal.aborted) setBusy(false);
     }
-    updateNode(node.id, updates as Partial<typeof node>);
-    setIsEditing(false);
-  };
-
-  // Find connected nodes
-  const connectedNodes = connections
-    .filter((c) => c.fromNodeId === node.id || c.toNodeId === node.id)
-    .map((c) => {
-      const otherId = c.fromNodeId === node.id ? c.toNodeId : c.fromNodeId;
-      return nodes.find((n) => n.id === otherId);
-    })
-    .filter(Boolean);
-
+  }
   return (
-    <div
-      className="fixed right-3 top-1/2 -translate-y-1/2 z-50 animate-in slide-in-from-right-5"
-      style={{ width: 'min(90vw, 360px)', maxHeight: '88vh' }}
-      onTouchStart={onTouchStart}
-      onTouchEnd={onTouchEnd}
+    <aside
+      ref={ref}
+      tabIndex={-1}
+      data-memory-id={node.id}
+      aria-label={en ? "Memory details" : "记忆详情"}
+      className={`memory-detail ${expanded ? "expanded" : ""}`}
     >
-      <div
-        className="overflow-y-auto"
-        style={{
-          maxHeight: '88vh',
-          background: 'rgba(6, 6, 18, 0.94)',
-          backdropFilter: 'blur(28px)',
-          WebkitBackdropFilter: 'blur(28px)',
-          border: '1px solid rgba(255,255,255,0.07)',
-          borderLeft: `3px solid ${color}`,
-          borderRadius: '20px',
-          boxShadow: `0 0 0 1px rgba(255,255,255,0.03) inset, 0 32px 80px rgba(0,0,0,0.7), 0 0 80px ${color}14`,
-        }}
-      >
-        {/* Photo (if present) */}
-        {node.imageUrl && (
-          <div className="relative w-full h-36 overflow-hidden">
-            <img src={node.imageUrl} alt={title} className="w-full h-full object-cover" />
-            <div className="absolute inset-0" style={{ background: `linear-gradient(to bottom, transparent 30%, rgba(6,6,18,0.95) 100%)` }} />
-            {/* Year badge overlaid on photo */}
-            <div className="absolute bottom-3 left-4 flex items-center gap-1.5">
-              <span className="text-sm font-bold text-white/90">{node.year}</span>
-              <span className="text-xs text-white/50">· {city}</span>
-            </div>
-          </div>
-        )}
-
-        {/* Header */}
-        <div className="px-5 pt-5 pb-3">
-          <div className="flex items-start justify-between gap-2">
-            <div className="flex-1 min-w-0">
-              {/* Badges */}
-              <div className="flex items-center gap-1.5 mb-3 flex-wrap">
-                <span
-                  className="text-[12px] font-medium px-2.5 py-1 rounded-full"
-                  style={{ background: `${color}15`, border: `1px solid ${color}30`, color }}
-                >
-                  {categoryLabel}
-                </span>
-                {tone && (
-                  <span
-                    className="text-[12px] px-2.5 py-1 rounded-full"
-                    style={{ background: `${tone.color}12`, border: `1px solid ${tone.color}28`, color: `${tone.color}cc` }}
-                  >
-                    {tone.emoji} {isEn ? tone.labelEn : tone.label}
-                  </span>
-                )}
-              </div>
-              {isEditing ? (
-                <input
-                  value={editTitle}
-                  onChange={(e) => setEditTitle(e.target.value)}
-                  className="text-[17px] font-semibold leading-snug w-full bg-transparent border-b"
-                  style={{ color: 'rgba(255,252,245,0.92)', borderColor: 'rgba(255,255,255,0.15)', outline: 'none' }}
-                />
-              ) : (
-                <h3 className="text-[17px] font-semibold leading-snug" style={{ color: 'rgba(255,252,245,0.92)' }}>
-                  {title}
-                </h3>
-              )}
-            </div>
-            <button
-              onClick={isEditing ? saveEdit : startEdit}
-              className="p-2.5 rounded-xl transition-colors shrink-0"
-              style={{ color: isEditing ? '#4ade80' : 'rgba(255,255,255,0.3)' }}
-              onMouseEnter={(e) => (e.currentTarget.style.background = 'rgba(255,255,255,0.08)')}
-              onMouseLeave={(e) => (e.currentTarget.style.background = 'transparent')}
-            >
-              {isEditing ? <Check size={18} /> : <Pencil size={18} />}
-            </button>
-            <button
-              onClick={() => setSelectedNode(null)}
-              className="p-2.5 rounded-xl transition-colors shrink-0"
-              style={{ color: 'rgba(255,255,255,0.3)' }}
-              onMouseEnter={(e) => (e.currentTarget.style.background = 'rgba(255,255,255,0.08)')}
-              onMouseLeave={(e) => (e.currentTarget.style.background = 'transparent')}
-            >
-              <X size={18} />
-            </button>
-          </div>
+      <header className="panel-header">
+        <div>
+          <p className="eyebrow">
+            {node.isDraft
+              ? en
+                ? "DRAFT"
+                : "待整理草稿"
+              : SOURCE_LABELS[source][en ? 1 : 0]}
+          </p>
+          <h2>{title}</h2>
         </div>
-
-        {/* Meta */}
-        {!node.imageUrl && (
-          <div
-            className="mx-5 px-4 py-3 rounded-xl flex items-center gap-3 mb-4"
-            style={{ background: 'rgba(255,255,255,0.04)', border: '1px solid rgba(255,255,255,0.05)' }}
-          >
-            <span className="flex items-center gap-1.5 text-white/50">
-              <Clock size={12} />
-              <span className="text-[13px] font-medium text-white/70">{node.year}</span>
-            </span>
-            <span className="text-white/15">·</span>
-            <span className="text-[13px] text-white/35">{isEn ? `Age ${node.userAge}` : `${node.userAge} 岁`}</span>
-            <span className="text-white/15">·</span>
-            <span className="flex items-center gap-1.5 text-white/50">
-              <MapPin size={12} />
-              <span className="text-[13px]">{city}</span>
-            </span>
-          </div>
-        )}
-
-        {/* Description */}
-        <div className="px-5 pb-4">
-          {isEditing ? (
-            <textarea
-              value={editDesc}
-              onChange={(e) => setEditDesc(e.target.value)}
-              rows={3}
-              className="text-[14px] leading-relaxed w-full bg-transparent border rounded-xl p-3 resize-none"
-              style={{ color: 'rgba(255,252,245,0.55)', borderColor: 'rgba(255,255,255,0.10)', outline: 'none' }}
-            />
-          ) : (
-            <p className="text-[14px] leading-loose" style={{ color: 'rgba(255,252,245,0.55)' }}>
-              {description}
-            </p>
-          )}
-        </div>
-
-        {/* Tone + Importance edit selectors */}
-        {isEditing && (
-          <div className="mx-5 mb-3 flex flex-col gap-3">
-            {/* Tone selector */}
-            <div className="flex items-center gap-2 flex-wrap">
-              <span className="text-[12px] mr-1" style={{ color: 'rgba(255,255,255,0.28)' }}>
-                {isEn ? 'Tone' : '情感'}
-              </span>
-              {(['warm', 'cool', 'exciting', 'neutral'] as EmotionalTone[]).map((t) => {
-                const badge = TONE_BADGE[t];
-                const active = editTone === t;
-                return (
-                  <button
-                    key={t}
-                    onClick={() => setEditTone(t)}
-                    className="text-[12px] px-2.5 py-1 rounded-full border transition-all"
-                    style={{
-                      background: active ? `${badge.color}20` : 'transparent',
-                      borderColor: active ? `${badge.color}50` : 'rgba(255,255,255,0.08)',
-                      color: active ? badge.color : 'rgba(255,255,255,0.3)',
-                    }}
-                  >
-                    {badge.emoji} {isEn ? badge.labelEn : badge.label}
-                  </button>
-                );
-              })}
-            </div>
-            {/* Importance slider */}
-            <div className="flex items-center gap-3">
-              <span className="text-[12px]" style={{ color: 'rgba(255,255,255,0.28)' }}>
-                {isEn ? 'Importance' : '重要度'}
-              </span>
-              <input
-                type="range"
-                min={1}
-                max={10}
-                value={editImportance}
-                onChange={(e) => setEditImportance(Number(e.target.value))}
-                className="flex-1 h-1 accent-white/50"
-                style={{ accentColor: color }}
-              />
-              <span className="text-[12px] font-mono w-5 text-center" style={{ color: 'rgba(255,255,255,0.5)' }}>
-                {editImportance}
-              </span>
-            </div>
-          </div>
-        )}
-
-        {/* Importance */}
-        <div
-          className="mx-5 mb-5 px-4 py-3 rounded-xl flex items-center justify-between gap-3"
-          style={{ background: 'rgba(255,255,255,0.03)', border: '1px solid rgba(255,255,255,0.05)' }}
-        >
-          <span className="flex items-center gap-1.5 text-[12px]" style={{ color: 'rgba(255,255,255,0.28)' }}>
-            <Star size={12} />
-            {isEn ? 'Significance' : '重要程度'}
-          </span>
-          <ImportanceDots value={isEditing ? editImportance : node.importance} color={color} />
-        </div>
-
-        {/* Connected nodes */}
-        {connectedNodes.length > 0 && (
-          <div className="mx-5 mb-5">
-            <div className="flex items-center gap-1.5 mb-2.5">
-              <Link2 size={12} style={{ color: 'rgba(255,255,255,0.28)' }} />
-              <span className="text-[12px]" style={{ color: 'rgba(255,255,255,0.28)' }}>
-                {isEn ? 'Connected' : '关联事件'}
-              </span>
-            </div>
-            <div className="flex flex-wrap gap-2">
-              {connectedNodes.map((cn) => cn && (
-                <button
-                  key={cn.id}
-                  onClick={() => setSelectedNode(cn.id)}
-                  className="text-[12px] px-3 py-1.5 rounded-full transition-colors"
-                  style={{
-                    background: 'rgba(255,255,255,0.05)',
-                    border: '1px solid rgba(255,255,255,0.08)',
-                    color: 'rgba(255,252,245,0.6)',
-                  }}
-                  onMouseEnter={(e) => {
-                    e.currentTarget.style.background = 'rgba(255,255,255,0.10)';
-                    e.currentTarget.style.borderColor = 'rgba(255,255,255,0.15)';
-                  }}
-                  onMouseLeave={(e) => {
-                    e.currentTarget.style.background = 'rgba(255,255,255,0.05)';
-                    e.currentTarget.style.borderColor = 'rgba(255,255,255,0.08)';
-                  }}
-                >
-                  {isEn ? cn.titleEn : cn.title} · {cn.year}
-                </button>
-              ))}
-            </div>
-          </div>
-        )}
-
-        {/* Prev / Next navigation */}
-        {sortedNodes.length > 1 && (
-          <div
-            className="flex items-center justify-between px-3 py-2.5"
-            style={{ borderTop: '1px solid rgba(255,255,255,0.06)' }}
-          >
-            <button
-              onClick={() => prevNode && setSelectedNode(prevNode.id)}
-              disabled={!prevNode}
-              className="flex items-center gap-1.5 px-3 py-2 rounded-xl transition-all active:scale-95 disabled:opacity-20 disabled:cursor-not-allowed"
-              style={{ color: 'rgba(255,255,255,0.45)' }}
-            >
-              <ChevronLeft size={15} />
-              {prevNode && (
-                <span className="text-[11px] max-w-[90px] truncate">
-                  {isEn ? prevNode.titleEn : prevNode.title}
-                </span>
-              )}
-            </button>
-
-            {/* Position dots */}
-            <div className="flex items-center gap-1">
-              {sortedNodes.map((n, i) => (
-                <div
-                  key={n.id}
-                  className="rounded-full transition-all"
-                  style={{
-                    width: n.id === selectedNodeId ? 6 : 4,
-                    height: n.id === selectedNodeId ? 6 : 4,
-                    background: n.id === selectedNodeId ? color : 'rgba(255,255,255,0.18)',
-                    flexShrink: 0,
-                    display: Math.abs(i - currentIndex) <= 3 ? 'block' : 'none',
-                  }}
-                />
-              ))}
-            </div>
-
-            <button
-              onClick={() => nextNode && setSelectedNode(nextNode.id)}
-              disabled={!nextNode}
-              className="flex items-center gap-1.5 px-3 py-2 rounded-xl transition-all active:scale-95 disabled:opacity-20 disabled:cursor-not-allowed"
-              style={{ color: 'rgba(255,255,255,0.45)' }}
-            >
-              {nextNode && (
-                <span className="text-[11px] max-w-[90px] truncate">
-                  {isEn ? nextNode.titleEn : nextNode.title}
-                </span>
-              )}
-              <ChevronRight size={15} />
-            </button>
-          </div>
-        )}
-
-        {/* Branch from here */}
-        <div className="px-3 pb-3">
+        <div className="flex">
           <button
-            onClick={handleBranchFrom}
-            className="w-full flex items-center justify-center gap-2 py-2.5 rounded-2xl text-[12px] font-medium transition-all active:scale-95"
-            style={{
-              background: 'rgba(159,122,234,0.10)',
-              border: '1px solid rgba(159,122,234,0.25)',
-              color: 'rgba(159,122,234,0.85)',
-            }}
-            onMouseEnter={(e) => { e.currentTarget.style.background = 'rgba(159,122,234,0.18)'; }}
-            onMouseLeave={(e) => { e.currentTarget.style.background = 'rgba(159,122,234,0.10)'; }}
+            className="icon-button mobile-only"
+            aria-label={en ? "Resize details" : "展开或收起详情"}
+            onClick={() => setExpanded((v) => !v)}
           >
-            <GitBranch size={13} />
-            {isEn ? 'Branch from here →' : '从这里分叉 →'}
+            {expanded ? <Minimize size={18} /> : <Expand size={18} />}
+          </button>
+          <button
+            className="icon-button"
+            aria-label={en ? "Close details" : "关闭详情"}
+            onClick={() => setSelectedNode(null)}
+          >
+            <X size={20} />
           </button>
         </div>
+      </header>
+      <div className="panel-body">
+        {!readOnly && !demo && rediscoveryNodeId === node.id && (
+          <section
+            className="rediscovery-prompt"
+            aria-label={en ? "Rediscovery prompt" : "拾光问题"}
+          >
+            <p className="eyebrow">
+              {en ? "A MOMENT TO RETURN TO" : "拾光 · 重访一颗记忆星球"}
+            </p>
+            <p>{question}</p>
+            {!editing && (
+              <div className="action-row">
+                <button
+                  className="button-secondary"
+                  onClick={() => setEditing({ ...node })}
+                >
+                  {en ? "Add to this memory" : "补一段回忆"}
+                </button>
+                <button className="text-button" onClick={rediscover}>
+                  {en ? "Another memory" : "再拾一颗"}
+                </button>
+              </div>
+            )}
+            {rediscoverySaved && (
+              <p className="rediscovery-saved" role="status">
+                {en
+                  ? "Your memory planet has been updated."
+                  : "这颗记忆星球已更新。"}
+              </p>
+            )}
+          </section>
+        )}
+
+        {editing ? (
+          <MemoryEditor
+            key={editing.id}
+            node={editing}
+            locale={locale}
+            onCancel={(draft) => {
+              if (node.isDraft)
+                updateNode(node.id, { ...draft, isDraft: true });
+              setEditing(null);
+            }}
+            onSave={(n) => {
+              updateNode(n.id, n);
+              if (rediscoveryNodeId === n.id) setRediscoverySaved(true);
+              setEditing(null);
+              requestAnimationFrame(() => {
+                const body =
+                  ref.current?.querySelector<HTMLElement>(".panel-body");
+                if (body) body.scrollTop = 0;
+              });
+            }}
+          />
+        ) : (
+          <>
+            {node.imageUrl && (
+              <img src={node.imageUrl} alt={title} className="detail-photo" />
+            )}
+            <p className="muted mb-4">
+              {memoryDate(node, locale)}
+              {node.city && ` · ${en ? node.cityEn || node.city : node.city}`}
+            </p>
+            {source === "era" && (
+              <p className="notice mb-4">
+                {en
+                  ? "Public era context. This does not mean you experienced it."
+                  : "这是公共时代背景，不代表你亲身经历过。"}
+              </p>
+            )}
+            {source === "inferred" && (
+              <p className="notice mb-4">
+                {en
+                  ? "AI suggestion, not a confirmed memory. Check the details before confirming."
+                  : "这是 AI 推测，尚未确认。请核对时间、地点和内容后再保留为个人经历。"}
+              </p>
+            )}
+            <p className="memory-prose">
+              {en ? node.descriptionEn || node.description : node.description}
+            </p>
+            {!!node.people?.length && (
+              <p className="muted mt-5">
+                {en ? "People" : "一起经历的人"} · {node.people.join("、")}
+              </p>
+            )}
+            {node.capsule && (
+              <p className="notice mt-5">
+                {en ? "A letter for" : "写给"} {node.capsuleUnlockYear}{" "}
+                {en
+                  ? "you — kept as a future letter."
+                  : "年的自己 · 作为未来信件保存"}
+              </p>
+            )}
+            {!readOnly && !demo && (
+              <SpacetimePeople key={node.id} node={node} locale={locale} />
+            )}
+            {node.rawText && node.rawText !== node.description && (
+              <details className="mt-5">
+                <summary>{en ? "Read original words" : "查看原文"}</summary>
+                <p className="memory-prose mt-3">{node.rawText}</p>
+              </details>
+            )}
+            {!readOnly && (
+              <div className="action-stack mt-6">
+                <button
+                  className="button-primary"
+                  onClick={() =>
+                    setEditing({
+                      ...node,
+                      source:
+                        source === "inferred" || source === "era"
+                          ? "confirmed"
+                          : source,
+                    })
+                  }
+                >
+                  <Pencil size={16} />
+                  {source === "inferred" || source === "era"
+                    ? en
+                      ? "Review & confirm experience"
+                      : "核对并确认经历"
+                    : en
+                      ? "Edit this memory"
+                      : "编辑这段记忆"}
+                </button>
+                {node.isDraft && !demo && (
+                  <button
+                    className="button-secondary"
+                    disabled={busy}
+                    onClick={organize}
+                  >
+                    {busy
+                      ? en
+                        ? "Organizing…"
+                        : "正在整理…"
+                      : en
+                        ? "Ask AI to organize"
+                        : "由 AI 整理原文"}
+                  </button>
+                )}
+                {!demo && (
+                  <button
+                    className="text-button"
+                    onClick={() => {
+                      useBranchStore
+                        .getState()
+                        .setParallelAnchorNodeId(node.id);
+                      useBranchStore.getState().setParallelPanelOpen(true);
+                      setSelectedNode(null);
+                    }}
+                  >
+                    {en ? "Imagine another path" : "从这里探索另一种可能"}
+                  </button>
+                )}
+                <LifePostcardButton node={node} locale={locale} />
+                <button
+                  className="text-button danger"
+                  onClick={() => removeNode(node.id)}
+                >
+                  <Trash2 size={15} />
+                  {source === "era" || source === "inferred"
+                    ? en
+                      ? "Remove — not part of my story"
+                      : "与我无关，移除"
+                    : en
+                      ? "Delete (can undo)"
+                      : "删除记录（可撤销）"}
+                </button>
+              </div>
+            )}
+            {error && (
+              <p className="error-text mt-4" role="alert">
+                {error}
+              </p>
+            )}
+            {!!linked.length && (
+              <section className="mt-7">
+                <p className="eyebrow mb-3">
+                  {en ? "CONNECTED MOMENTS" : "关联记忆"}
+                </p>
+                {linked.map((n) => (
+                  <button
+                    className="linked-memory"
+                    key={n.id}
+                    onClick={() => setSelectedNode(n.id)}
+                  >
+                    {n.year} · {en ? n.titleEn : n.title}
+                  </button>
+                ))}
+              </section>
+            )}
+          </>
+        )}
       </div>
-    </div>
+      <footer className="detail-navigation">
+        <button
+          className="icon-button"
+          aria-label={en ? "Previous memory" : "上一条记忆"}
+          disabled={index <= 0}
+          onClick={() => setSelectedNode(ordered[index - 1].id)}
+        >
+          <ChevronLeft size={20} />
+        </button>
+        <span className="muted">
+          {index + 1} / {ordered.length}
+        </span>
+        <button
+          className="icon-button"
+          aria-label={en ? "Next memory" : "下一条记忆"}
+          disabled={index >= ordered.length - 1}
+          onClick={() => setSelectedNode(ordered[index + 1].id)}
+        >
+          <ChevronRight size={20} />
+        </button>
+      </footer>
+    </aside>
   );
 }
