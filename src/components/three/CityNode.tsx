@@ -7,6 +7,9 @@ import { PlanetBeacon } from "./PlanetBeacon";
 import { StarGlow } from "./StarGlow";
 import { useSpring, animated, to } from "@react-spring/three";
 import * as THREE from "three";
+import { isReplayMemory } from "@/lib/lifeReplay";
+import { planetAppearance } from "@/lib/planetAppearance";
+import { useReplayStore } from "@/store/useReplayStore";
 import { nodeScenePosition } from "@/lib/scenePositions";
 import type { EraNode } from "@/types/node";
 import { isPersonalMemory, memorySource } from "@/lib/memories";
@@ -68,8 +71,12 @@ export function CityNode({
     useDisplayStore((s) => s.rediscoveryNodeId === node.id) &&
     selectedNodeId === node.id;
   const isTouring = useDisplayStore((s) => s.tourNodeId === node.id);
+  const isReplayFocus = useReplayStore(
+    (s) => s.active && s.highlightId === node.id,
+  );
   const isSelected = selectedNodeId === node.id;
   const personal = isPersonalMemory(node) || !!node.capsule;
+  const replayEligible = useMemo(() => isReplayMemory(node), [node]);
   const isCapsule = !!(node as typeof node & { capsule?: boolean }).capsule;
 
   // Dim this node if another node is selected and they share no connection
@@ -82,10 +89,13 @@ export function CityNode({
         (c.fromNodeId === selectedNodeId || c.toNodeId === selectedNodeId),
     );
 
+  const appearance = useMemo(() => planetAppearance(node), [node]);
   const color =
-    node.source === "era"
-      ? blendHex(CATEGORY_COLORS[node.category], "#8BAFCB", 0.55)
-      : CATEGORY_COLORS[node.category];
+    personal && !isCapsule
+      ? appearance.color
+      : node.source === "era"
+        ? blendHex(CATEGORY_COLORS[node.category], "#8BAFCB", 0.55)
+        : CATEGORY_COLORS[node.category];
   const baseSize = nodeBaseRadius(node);
 
   const blendedColor = useMemo(
@@ -154,24 +164,28 @@ export function CityNode({
 
   // ── Springs ─────────────────────────────────────────────────────────────
 
-  // Jelly hover: low friction → overshoot bounce
+  // Subtle focus feedback keeps the solid planet silhouette.
   const { scale } = useSpring({
-    scale: hovered || isSelected || isTouring ? baseSize * 1.16 : baseSize,
+    scale:
+      hovered || isSelected || isTouring || isReplayFocus
+        ? baseSize * 1.16
+        : baseSize,
     config: hovered
-      ? { mass: 1, tension: 420, friction: 12 } // elastic bounce on enter
+      ? { mass: 1, tension: 300, friction: 28 }
       : { mass: 1, tension: 300, friction: 22 }, // smooth settle on leave
+    immediate: reduced,
   });
 
-  // Click squash: Y scale dips then bounces back
+  // Brief press feedback; reduced motion applies immediately.
   const { squashY } = useSpring({
-    squashY: squashing ? 0.62 : 1,
-    config: { mass: 1, tension: 700, friction: 11 },
+    squashY: squashing ? 0.96 : 1,
+    config: { mass: 1, tension: 400, friction: 30 },
+    immediate: reduced,
     onRest: () => setSquashing(false),
   });
 
-  // Target position by view mode: axis = stored position + category spread,
-  // galaxy = spiral layout derived from year/geo. Spring-animated so switching
-  // views morphs every node smoothly into the new shape.
+  // Full-document coordinates are independent of visibility and the replay cursor.
+  // Only changing view mode morphs the constellation into another projection.
   const targetPos = useMemo<[number, number, number]>(() => {
     if (!node.position) return [0, 0, 0];
     return nodeScenePosition(
@@ -191,6 +205,11 @@ export function CityNode({
   });
 
   useFrame((state) => {
+    const replay = useReplayStore.getState();
+    if (rootRef.current)
+      rootRef.current.visible =
+        !replay.active ||
+        (replayEligible && node.year <= replay.timeCursorYear);
     if (rootRef.current && readableRef.current) {
       rootRef.current.getWorldPosition(worldPoint);
       worldPoint.applyMatrix4(camera.matrixWorldInverse);
@@ -206,7 +225,9 @@ export function CityNode({
     if (!reduced && floatRef.current && node.position) {
       const t = state.clock.elapsedTime;
       floatRef.current.position.x =
-        Math.sin(t * 0.5 + node.position[2] * 1.3) * 0.06;
+        viewMode === "galaxy"
+          ? Math.sin(t * 0.5 + node.position[2] * 1.3) * 0.06
+          : 0;
     }
   });
 
@@ -225,14 +246,14 @@ export function CityNode({
       }
     >
       <group ref={readableRef}>
-        {(isTouring || isRediscovered) && (
+        {(isTouring || isRediscovered || isReplayFocus) && (
           <PlanetBeacon radius={baseSize} reduced={reduced} />
         )}
         <StarGlow
           radius={baseSize}
-          color={personal ? "#f9d99a" : blendedColor}
+          color={personal ? color : blendedColor}
           personal={personal}
-          selected={isSelected || isTouring}
+          selected={isSelected || isTouring || isReplayFocus}
           dimmed={isDimmed}
           reduced={reduced}
         />
@@ -273,6 +294,11 @@ export function CityNode({
                 const dx = Math.abs(e.clientX - dragState.current.startX);
                 const dy = Math.abs(e.clientY - dragState.current.startY);
                 if (dx < 6 && dy < 6) {
+                  const replay = useReplayStore.getState();
+                  if (replay.active) {
+                    replay.seek(node.year, node.id);
+                    return;
+                  }
                   setSquashing(true);
                   setSelectedNode(isSelected ? null : node.id);
                 }
@@ -284,11 +310,54 @@ export function CityNode({
                 />
                 <PlanetMaterial
                   color={isCapsule ? "#E8C681" : color}
+                  appearance={appearance}
                   dimmed={isDimmed}
                   inferred={memorySource(node) === "inferred"}
-                  active={isTouring || isSelected}
+                  active={isTouring || isSelected || isReplayFocus}
                 />
               </mesh>
+              {appearance.ring && (
+                <group rotation={[1.05 + appearance.tilt, 0.18, -0.2]}>
+                  <mesh raycast={() => {}}>
+                    <ringGeometry args={[1.35, 1.8, lightweight ? 48 : 80]} />
+                    <meshBasicMaterial
+                      color={color}
+                      transparent
+                      opacity={isDimmed ? 0.18 : 0.5}
+                      side={THREE.DoubleSide}
+                      depthWrite={false}
+                    />
+                  </mesh>
+                  <mesh raycast={() => {}}>
+                    <ringGeometry args={[1.88, 1.91, 64]} />
+                    <meshBasicMaterial
+                      color={color}
+                      transparent
+                      opacity={0.26}
+                      side={THREE.DoubleSide}
+                      depthWrite={false}
+                    />
+                  </mesh>
+                </group>
+              )}
+              {Array.from({ length: appearance.moons }, (_, i) => {
+                const angle = appearance.seed * Math.PI * 2 + i * 2.39996;
+                return (
+                  <mesh
+                    key={i}
+                    name={`memory-moon:${node.id}:${i}`}
+                    position={[
+                      Math.cos(angle) * 1.95,
+                      Math.sin(angle) * 0.9,
+                      Math.sin(angle) * 1.45,
+                    ]}
+                    raycast={() => {}}
+                  >
+                    <sphereGeometry args={[0.13 + i * 0.015, 12, 8]} />
+                    <meshStandardMaterial color="#B7C5D2" roughness={0.8} />
+                  </mesh>
+                );
+              })}
               {/* Invisible touch target. It shares the same click handlers as the sphere. */}
               <mesh scale={personal ? 1.22 : 1.45}>
                 <sphereGeometry args={[1, 12, 10]} />
@@ -313,19 +382,25 @@ function PlanetMaterial({
   dimmed,
   inferred,
   active,
+  appearance,
 }: {
   color: string;
   dimmed: boolean;
   inferred: boolean;
   active: boolean;
+  appearance: ReturnType<typeof planetAppearance>;
 }) {
   const uniforms = useMemo(
     () => ({
       uColor: { value: new THREE.Color(color) },
       uDim: { value: dimmed ? 0.4 : 1 },
       uActive: { value: active ? 1 : 0 },
+      uSeed: { value: appearance.seed },
+      uPattern: { value: appearance.pattern },
+      uBands: { value: appearance.bands },
+      uTilt: { value: appearance.tilt },
     }),
-    [color, dimmed, active],
+    [color, dimmed, active, appearance],
   );
   return (
     <shaderMaterial
@@ -341,7 +416,7 @@ function PlanetMaterial({
         }
       `}
       fragmentShader={`
-        uniform vec3 uColor; uniform float uDim,uActive;
+        uniform vec3 uColor; uniform float uDim,uActive,uSeed,uPattern,uBands,uTilt;
         varying vec3 vNormal, vLocal, vView, vLight;
         void main(){
           vec3 n=normalize(vNormal), light=normalize(vLight), view=normalize(vView);
@@ -349,10 +424,13 @@ function PlanetMaterial({
           float diffuse=max(0.,ndl);
           float spec=pow(max(0.,dot(n,normalize(light+view))),48.);
           float rim=pow(1.-max(0.,dot(n,view)),4.);
-          // Fine, low-contrast mineral bands retain a solid sphere silhouette.
-          float grain=sin(vLocal.x*19.+sin(vLocal.z*11.)*1.7+vLocal.y*13.)
-            *sin(vLocal.y*27.+vLocal.z*9.);
-          vec3 surface=uColor*(.94+grain*.045);
+          float latitude=vLocal.y*cos(uTilt)+vLocal.x*sin(uTilt);
+          float wave=sin(latitude*uBands*3.14159+sin(vLocal.z*6.+uSeed*30.)*.55);
+          float clouds=sin(vLocal.x*8.+uSeed*20.)*sin(vLocal.z*7.+latitude*5.);
+          float grain=sin(vLocal.x*39.+vLocal.z*23.)*sin(latitude*31.);
+          float detail=uPattern<.5 ? wave*.18 : (uPattern<1.5 ? wave*.12+clouds*.12 : clouds*.2);
+          vec3 surface=uColor*(.95+detail+grain*.018);
+          surface=mix(surface,vec3(.89,.85,.74),smoothstep(.58,.93,wave)*.1);
           vec3 lit=surface*(.055+diffuse*.97);
           vec3 result=lit+vec3(1.,.94,.83)*spec*.38
             +vec3(.18,.29,.39)*rim*.14;

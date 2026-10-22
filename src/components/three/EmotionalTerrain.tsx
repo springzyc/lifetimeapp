@@ -68,8 +68,8 @@ function RippleRing({
 }
 
 export function EmotionalTerrain({ nodes }: { nodes: EraNode[] }) {
-  const { viewMode, centerLat, centerLng } = useLifeMapStore();
-  const birthYear = inferBirthYear(nodes);
+  const { nodes: allNodes, viewMode, centerLat, centerLng } = useLifeMapStore();
+  const birthYear = inferBirthYear(allNodes);
 
   const positioned = useMemo(
     () =>
@@ -83,10 +83,10 @@ export function EmotionalTerrain({ nodes }: { nodes: EraNode[] }) {
             birthYear,
             centerLat,
             centerLng,
-            nodes,
+            allNodes,
           ),
         })),
-    [nodes, viewMode, birthYear, centerLat, centerLng],
+    [nodes, allNodes, viewMode, birthYear, centerLat, centerLng],
   );
 
   if (!positioned.length) return null;

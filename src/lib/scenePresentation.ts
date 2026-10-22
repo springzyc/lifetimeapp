@@ -3,6 +3,36 @@ import { isPersonalMemory, memorySource } from "./memories";
 
 export type EraDensity = "curated" | "expanded" | "hidden";
 
+/** Large collections have chapter representatives, with every underlying record reachable. */
+export function personalChapters(nodes: EraNode[], narrow: boolean) {
+  const personal = nodes
+    .filter(isPersonalMemory)
+    .sort(
+      (a, b) =>
+        a.year - b.year ||
+        (a.date ?? "").localeCompare(b.date ?? "") ||
+        a.id.localeCompare(b.id),
+    );
+  const budget = narrow ? 12 : 18;
+  if (personal.length <= 24)
+    return personal.map((node) => ({ node, ids: [node.id] }));
+  return Array.from({ length: Math.min(budget, personal.length) }, (_, i) => {
+    const group = personal.slice(
+      Math.floor((i * personal.length) / budget),
+      Math.floor(((i + 1) * personal.length) / budget),
+    );
+    const node =
+      i === 0
+        ? group[0]
+        : i === budget - 1
+          ? group.at(-1)!
+          : [...group].sort(
+              (a, b) => b.importance - a.importance || a.id.localeCompare(b.id),
+            )[0];
+    return { node, ids: group.map((n) => n.id) };
+  });
+}
+
 export function nodeBaseRadius(node: EraNode) {
   return isPersonalMemory(node) || node.capsule
     ? 0.9 + node.importance * 0.025
@@ -65,7 +95,15 @@ export function selectSceneNodes(
   }
   // A search result must remain visible even when its context layer is hidden.
   if (selectedId) picked.add(selectedId);
-  return nodes.filter((n) => memorySource(n) !== "era" || picked.has(n.id));
+  const representatives = new Set(
+    personalChapters(nodes, narrow).map((c) => c.node.id),
+  );
+  return nodes.filter(
+    (n) =>
+      picked.has(n.id) ||
+      (memorySource(n) !== "era" &&
+        (!isPersonalMemory(n) || representatives.has(n.id))),
+  );
 }
 
 /** Screen-space floor makes a memory readable without flattening perspective. */

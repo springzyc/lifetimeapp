@@ -1,136 +1,122 @@
 "use client";
-
 import { useMemo, useRef } from "react";
 import { useFrame } from "@react-three/fiber";
 import { Line } from "@react-three/drei";
+import type { Line2 } from "three-stdlib";
 import * as THREE from "three";
-import { useScenePresentation } from "@/hooks/useScenePresentation";
 import { useLifeMapStore } from "@/store/useLifeMapStore";
+import { useReplayStore } from "@/store/useReplayStore";
 import { nodeScenePosition } from "@/lib/scenePositions";
 import { isPersonalMemory } from "@/lib/memories";
+import { replayMemories } from "@/lib/lifeReplay";
 import { inferBirthYear } from "@/lib/galaxyLayout";
+import { useScenePresentation } from "@/hooks/useScenePresentation";
 
-const GOLD = "#C9A84C";
-const GOLD_BRIGHT = "#FFE8A0";
-
-/** Single luminous particle flowing along the thread */
-function ThreadParticle({
-  curve,
-  offset,
-  speed,
-}: {
-  curve: THREE.CatmullRomCurve3;
-  offset: number;
-  speed: number;
-}) {
-  const meshRef = useRef<THREE.Mesh>(null);
-  const t = useRef(offset);
-
-  useFrame((_, delta) => {
-    t.current = (t.current + delta * speed) % 1;
-    if (!meshRef.current) return;
-    meshRef.current.position.copy(curve.getPoint(t.current));
-    // Fade in at start, out at end
-    const fade =
-      Math.min(t.current / 0.06, 1) * Math.min((1 - t.current) / 0.06, 1);
-    (meshRef.current.material as THREE.MeshBasicMaterial).opacity = 0.9 * fade;
-  });
-
-  return (
-    <mesh ref={meshRef}>
-      <sphereGeometry args={[0.07, 6, 6]} />
-      <meshBasicMaterial
-        color={GOLD_BRIGHT}
-        toneMapped={false}
-        depthWrite={false}
-        transparent
-        opacity={0}
-        blending={THREE.AdditiveBlending}
-      />
-    </mesh>
-  );
-}
-
-export function LifeThread() {
-  const { visibleNodes: nodes } = useScenePresentation();
-  const viewMode = useLifeMapStore((s) => s.viewMode);
-  const centerLat = useLifeMapStore((s) => s.centerLat);
-  const centerLng = useLifeMapStore((s) => s.centerLng);
-
-  const { curve, points } = useMemo(() => {
-    const valid = nodes.filter((n) => !!n.position && isPersonalMemory(n));
-    if (valid.length < 2) return { curve: null, points: [] };
-
-    // Sort chronologically; tie-break by importance desc so primary events lead
-    const allSorted = [...valid].sort((a, b) =>
-      a.year !== b.year ? a.year - b.year : b.importance - a.importance,
+/** Geometry is built once; one cursor reveals existing segments without re-laying out planets. */
+export function LifeThread({ reduced = false }: { reduced?: boolean }) {
+  const { nodes, viewMode, centerLat, centerLng } = useLifeMapStore();
+  const { overviewNodes } = useScenePresentation();
+  const active = useReplayStore((s) => s.active);
+  const group = useRef<THREE.Group>(null);
+  const outer = useRef<Line2>(null),
+    main = useRef<Line2>(null),
+    inner = useRef<Line2>(null);
+  const particle = useRef<THREE.Mesh>(null);
+  const { curve, points, years } = useMemo(() => {
+    const sorted = (
+      active
+        ? replayMemories(overviewNodes)
+        : overviewNodes
+            .filter(isPersonalMemory)
+            .sort(
+              (a, b) =>
+                a.year - b.year ||
+                (a.date ?? "").localeCompare(b.date ?? "") ||
+                a.id.localeCompare(b.id),
+            )
+    ).filter((n) => n.position);
+    if (sorted.length < 2) return { curve: null, points: [], years: [] };
+    const birth = inferBirthYear(nodes);
+    const curve = new THREE.CatmullRomCurve3(
+      sorted.map(
+        (n) =>
+          new THREE.Vector3(
+            ...nodeScenePosition(
+              n,
+              viewMode,
+              birth,
+              centerLat,
+              centerLng,
+              nodes,
+            ),
+          ),
+      ),
+      false,
+      "centripetal",
     );
-
-    // Reduce density: keep only high-importance nodes when there are many
-    // Always keep first and last; sample the rest by importance
-    let sorted = allSorted;
-    if (allSorted.length > 20) {
-      const high = allSorted.filter((n) => n.importance >= 6);
-      sorted =
-        high.length >= 6
-          ? high
-          : allSorted.filter(
-              (_, i) => i % 2 === 0 || i === allSorted.length - 1,
-            );
-    }
-
-    // Match CityNode positioning per view mode so the line actually touches the spheres
-    const birthYear = inferBirthYear(allSorted);
-    const vecs = sorted.map((n) => {
-      return new THREE.Vector3(
-        ...nodeScenePosition(
-          n,
-          viewMode,
-          birthYear,
-          centerLat,
-          centerLng,
-          nodes,
-        ),
-      );
+    const segments = Math.max(120, (sorted.length - 1) * 20);
+    const years = Array.from({ length: segments + 1 }, (_, i) => {
+      const index = (i / segments) * (sorted.length - 1),
+        a = Math.floor(index),
+        b = Math.min(a + 1, sorted.length - 1);
+      return THREE.MathUtils.lerp(sorted[a].year, sorted[b].year, index - a);
     });
-
-    // CatmullRom spline — tension 0.5 gives a smooth but faithful curve
-    const curve = new THREE.CatmullRomCurve3(vecs, false, "catmullrom", 0.5);
-    const segments = Math.max(120, vecs.length * 16);
-    const points = curve.getPoints(segments);
-    return { curve, points };
-  }, [nodes, viewMode, centerLat, centerLng]);
-
-  if (!curve || points.length === 0) return null;
-
+    return { curve, points: curve.getPoints(segments), years };
+  }, [nodes, overviewNodes, viewMode, centerLat, centerLng, active]);
+  useFrame((state) => {
+    if (!curve) return;
+    const replay = useReplayStore.getState();
+    let count = points.length - 1;
+    if (replay.active) {
+      let lo = 0,
+        hi = years.length;
+      while (lo < hi) {
+        const mid = (lo + hi) >>> 1;
+        if (years[mid] <= replay.timeCursorYear) lo = mid + 1;
+        else hi = mid;
+      }
+      count = Math.max(0, lo - 1);
+    }
+    for (const line of [outer.current, main.current, inner.current])
+      if (line) line.geometry.instanceCount = count;
+    if (group.current) group.current.userData.visibleSegments = count;
+    if (particle.current) {
+      particle.current.visible = !reduced && !replay.active;
+      if (particle.current.visible)
+        particle.current.position.copy(
+          curve.getPoint((state.clock.elapsedTime * 0.08) % 1),
+        );
+    }
+  });
+  if (!curve) return null;
   return (
-    <group>
-      {/* Soft outer glow — raycast disabled so clicks pass through to nodes */}
+    <group ref={group} name="life-thread">
       <Line
+        ref={outer}
         points={points}
-        color={GOLD}
+        color="#C9A84C"
         lineWidth={5}
         toneMapped={false}
         depthWrite={false}
         transparent
-        opacity={0.16}
+        opacity={0.15}
         raycast={() => {}}
       />
-      {/* Main golden thread */}
       <Line
+        ref={main}
         points={points}
-        color={GOLD}
-        lineWidth={1.7}
+        color="#D7BA73"
+        lineWidth={1.8}
         toneMapped={false}
         depthWrite={false}
         transparent
         opacity={0.9}
         raycast={() => {}}
       />
-      {/* Bright inner highlight */}
       <Line
+        ref={inner}
         points={points}
-        color={GOLD_BRIGHT}
+        color="#FFE8AF"
         lineWidth={0.7}
         toneMapped={false}
         depthWrite={false}
@@ -138,16 +124,14 @@ export function LifeThread() {
         opacity={0.95}
         raycast={() => {}}
       />
-
-      {/* Flowing light particles — reduced to 3 for performance */}
-      {[0, 0.33, 0.67].map((offset) => (
-        <ThreadParticle
-          key={offset}
-          curve={curve}
-          offset={offset}
-          speed={0.1}
+      <mesh ref={particle} raycast={() => {}}>
+        <sphereGeometry args={[0.065, 6, 6]} />
+        <meshBasicMaterial
+          color="#FFE8AF"
+          toneMapped={false}
+          depthWrite={false}
         />
-      ))}
+      </mesh>
     </group>
   );
 }

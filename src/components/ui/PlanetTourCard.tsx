@@ -8,7 +8,10 @@ export function PlanetTourCard({ locale }: { locale: string }) {
   const select = useLifeMapStore((s) => s.setSelectedNode);
   const { visibleNodes } = useScenePresentation();
   const sorted = [...visibleNodes].sort(
-    (a, b) => a.year - b.year || a.id.localeCompare(b.id),
+    (a, b) =>
+      a.year - b.year ||
+      (a.date ?? "").localeCompare(b.date ?? "") ||
+      a.id.localeCompare(b.id),
   );
   const index = sorted.findIndex((n) => n.id === id),
     node = sorted[index],

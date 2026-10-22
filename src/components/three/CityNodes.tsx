@@ -30,7 +30,7 @@ export function CityNodes({
           node={node}
           locale={locale}
           birthYear={birthYear}
-          peers={nodes}
+          peers={allNodes}
           lightweight={lightweight}
           reduced={reduced}
         />

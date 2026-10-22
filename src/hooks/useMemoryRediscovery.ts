@@ -3,13 +3,11 @@ import { useLifeMapStore } from "@/store/useLifeMapStore";
 import { useDisplayStore } from "@/store/useDisplayStore";
 import { useFlyoverStore } from "@/store/useFlyoverStore";
 import { useWorkspaceStore } from "@/store/useWorkspaceStore";
-import { useScenePresentation } from "./useScenePresentation";
 import { pickMemory, rediscoveryQuestion } from "@/lib/memoryRediscovery";
 import { nodeScenePosition } from "@/lib/scenePositions";
 import { inferBirthYear } from "@/lib/galaxyLayout";
 
 export function useMemoryRediscovery(locale: string) {
-  const { visibleNodes } = useScenePresentation();
   return () => {
     const owner = useWorkspaceStore.getState().owner;
     const key = `startrace-rediscovery:${owner}`;
@@ -51,7 +49,7 @@ export function useMemoryRediscovery(locale: string) {
             inferBirthYear(map.nodes),
             map.centerLat,
             map.centerLng,
-            visibleNodes,
+            map.nodes,
           ),
     );
     try {

@@ -1,9 +1,88 @@
 import type { Branch } from "@/types/branch";
 import type { EraNode } from "@/types/node";
 import { memorySource } from "./memories";
-import { CATEGORY_SPREAD } from "@/types/node";
-import { galaxyPosition } from "./galaxyLayout";
-/** Stable offsets prevent same-year, same-city events from occupying one sphere. */
+import { stableSeed } from "./planetAppearance";
+
+type Point = [number, number, number];
+const yearCache = new WeakMap<
+  EraNode[],
+  { birthYear: number; heights: Map<number, number> }
+>();
+const slotCache = new WeakMap<EraNode[], Map<string, [number, number]>>();
+
+/** Pack coeval records using the complete document, independently of visibility.
+ * A new year leaves existing positions untouched. A same-year insertion only
+ * resolves local collisions, never re-ranks the whole lifetime.
+ */
+function offsets(peers: EraNode[]): Map<string, [number, number]> {
+  const cached = slotCache.get(peers);
+  if (cached) return cached;
+  const result = new Map<string, [number, number]>();
+  const groups = new Map<string, EraNode[]>();
+  for (const n of peers) {
+    const key = `${n.year}:${memorySource(n) === "era"}`;
+    const group = groups.get(key) ?? [];
+    group.push(n);
+    groups.set(key, group);
+  }
+  for (const group of groups.values()) {
+    const ordered = group.sort(
+      (a, b) =>
+        (a.date ?? "").localeCompare(b.date ?? "") || a.id.localeCompare(b.id),
+    );
+    const phase =
+      (stableSeed(`${ordered[0].year}:${memorySource(ordered[0]) === "era"}`) /
+        4294967296) *
+      Math.PI *
+      2;
+    ordered.forEach((n, index) => {
+      if (index === 0) {
+        const angle = (stableSeed(n.id) / 4294967296) * Math.PI * 2;
+        result.set(n.id, [Math.cos(angle) * 0.45, Math.sin(angle) * 0.45]);
+        return;
+      }
+      // Fixed-capacity rings fill chronologically; adding a ring does not rescale existing rings.
+      let ring = 1,
+        slot = index - 1;
+      while (slot >= ring * 8) {
+        slot -= ring * 8;
+        ring++;
+      }
+      const angle = phase + (slot / (ring * 8)) * Math.PI * 2;
+      result.set(n.id, [
+        Math.cos(angle) * ring * 4.6,
+        Math.sin(angle) * ring * 4.6,
+      ]);
+    });
+  }
+  slotCache.set(peers, result);
+  return result;
+}
+
+/** Resolve only crowded chronological neighbours; sparse years retain their time anchor. */
+function storyHeight(year: number, birthYear: number, peers?: EraNode[]) {
+  if (!peers) return 39 + (year - birthYear) * 1.45;
+  const cached = yearCache.get(peers);
+  let heights = cached?.birthYear === birthYear ? cached.heights : undefined;
+  if (!heights) {
+    heights = new Map();
+    let previous = -Infinity;
+    const years = [
+      ...new Set(
+        peers.filter((n) => memorySource(n) !== "era").map((n) => n.year),
+      ),
+    ].sort((a, b) => a - b);
+    for (const y of years) {
+      const base = 39 + (y - birthYear) * 1.45;
+      const height = Math.max(base, Math.min(previous + 5, base + 8));
+      heights.set(y, height);
+      previous = height;
+    }
+    yearCache.set(peers, { birthYear, heights });
+  }
+  return heights.get(year) ?? 39 + (year - birthYear) * 1.45;
+}
+
 export function nodeScenePosition(
   node: EraNode,
   mode: string,
@@ -11,87 +90,31 @@ export function nodeScenePosition(
   centerLat: number,
   centerLng: number,
   peers?: EraNode[],
-): [number, number, number] {
-  if (peers) {
-    const era = memorySource(node) === "era";
-    const lane = peers
-      .filter((n) => (memorySource(n) === "era") === era)
-      .sort(
-        (a, b) =>
-          a.year - b.year ||
-          (a.date ?? "").localeCompare(b.date ?? "") ||
-          a.id.localeCompare(b.id),
-      );
-    let index = lane.findIndex((n) => n.id === node.id);
-    if (index < 0) {
-      lane.push(node);
-      lane.sort((a, b) => a.year - b.year || a.id.localeCompare(b.id));
-      index = lane.findIndex((n) => n.id === node.id);
-    }
-    const time = Math.max(
-      0,
-      Math.min(
-        1.25,
-        (node.year - birthYear) /
-          Math.max(15, new Date().getFullYear() - birthYear),
-      ),
-    );
-    const order = lane.length > 1 ? index / (lane.length - 1) : time;
-    const progress = time * 0.35 + order * 0.65;
-    const angle = progress * Math.PI * 2.1 - 0.7 + (era ? 1.55 : 0);
-    const radial = era ? 13.8 : 7.7;
-    const geoX = Math.tanh((node.lng - centerLng) / 25) * 0.6;
-    const geoZ = Math.tanh((node.lat - centerLat) / 25) * 0.6;
-    if (mode === "galaxy") {
-      const radius = 5 + progress * 24 + (era ? 4 : 0);
-      return [
-        Math.cos(angle) * radius + geoX,
-        40 + (era ? -3.8 : 2.6) + Math.sin(angle) * 2,
-        Math.sin(angle) * radius + geoZ,
-      ];
-    }
-    return [
-      Math.cos(angle) * radial + geoX,
-      39 + progress * 38,
-      Math.sin(angle) * radial * 0.7 + geoZ + (era ? -1.5 : 1),
-    ];
-  }
-  let hash = 2166136261;
-  for (const c of node.id) {
-    hash ^= c.charCodeAt(0);
-    hash = Math.imul(hash, 16777619);
-  }
-  hash >>>= 0;
+): Point {
   const era = memorySource(node) === "era";
-  const angle = ((hash % 360) * Math.PI) / 180,
-    radius = 0.65 + ((hash >>> 9) % 100) / 100;
-  if (mode === "galaxy") {
-    const p = galaxyPosition(node, birthYear, centerLat, centerLng);
-    return [
-      p[0] + Math.cos(angle) * radius,
-      p[1] +
-        Math.sin((node.year - birthYear) * 0.32) * 3.6 +
-        (era ? -3.2 : 2.2) +
-        Math.sin(angle) * 0.7,
-      p[2] + Math.sin(angle) * radius,
-    ];
-  }
-  const p = node.position ?? [0, 57, 0];
-  const spread = CATEGORY_SPREAD[node.category] ?? [0, 0];
   const age = node.year - birthYear;
-  const span = Math.max(new Date().getFullYear() - birthYear, 15);
-  const progress = Math.max(-0.2, Math.min(1.5, age / span));
-  const turn = progress * Math.PI * 2.3 - 0.75 + (era ? angle * 0.48 + 0.3 : 0);
-  const orbit = (era ? 11.8 : 8.5) + Math.sin(progress * Math.PI) * 1.8;
-  const geoX = Math.tanh((node.lng - centerLng) / 22) * 1.5;
-  const geoZ = Math.tanh((node.lat - centerLat) / 18) * 1.5;
+  // Fixed years per turn: neither the calendar nor unrelated records move old stars.
+  const angle = (age / 32) * Math.PI * 2.1 - 0.7 + (era ? 1.55 : 0);
+  const radial =
+    mode === "galaxy"
+      ? 5 + Math.max(0, age) * 0.72 + (era ? 6 : 0)
+      : era
+        ? 15.5
+        : 8.8;
+  const offset = offsets(peers ?? [node]).get(node.id) ?? [0, 0];
+  const geoX = Math.tanh((node.lng - centerLng) / 25) * 0.6;
+  const geoZ = Math.tanh((node.lat - centerLat) / 25) * 0.6;
   return [
-    Math.cos(turn) * orbit + geoX + spread[0] * 0.5 + Math.cos(angle) * radius,
-    57 + (p[1] - 57) * 0.72,
-    Math.sin(turn) * orbit * 0.9 +
+    Math.cos(angle) * radial + geoX + offset[0],
+    mode === "galaxy"
+      ? 40 + (era ? -3.8 : 2.6) + Math.sin(angle) * 2
+      : era
+        ? 39 + age * 1.45
+        : storyHeight(node.year, birthYear, peers) + offset[1],
+    Math.sin(angle) * radial * (mode === "galaxy" ? 1 : era ? 0.8 : 0.42) +
       geoZ +
-      spread[1] * 0.5 +
-      Math.sin(angle) * radius,
+      offset[1] * (mode === "galaxy" || era ? 1 : 0.25) +
+      (era ? -2.5 : 1),
   ];
 }
 

@@ -2,6 +2,8 @@ import { create } from "zustand";
 import { persist } from "zustand/middleware";
 import type { EraDensity } from "@/lib/scenePresentation";
 interface DisplayState {
+  chapterIds: string[] | null;
+  setChapter: (ids: string[] | null) => void;
   rediscoveryNodeId: string | null;
   rediscoveryQuestion: string;
   setRediscovery: (id: string | null, question?: string) => void;
@@ -26,6 +28,8 @@ interface DisplayState {
 export const useDisplayStore = create<DisplayState>()(
   persist(
     (set) => ({
+      chapterIds: null,
+      setChapter: (chapterIds) => set({ chapterIds }),
       rediscoveryNodeId: null,
       rediscoveryQuestion: "",
       setRediscovery: (rediscoveryNodeId, rediscoveryQuestion = "") =>

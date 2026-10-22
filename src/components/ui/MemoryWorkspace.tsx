@@ -1,4 +1,6 @@
 "use client";
+import { LifeReplay, LifeReplayEntry } from "./LifeReplay";
+import { useReplayStore } from "@/store/useReplayStore";
 import { createPortal } from "react-dom";
 import { useEffect, useMemo, useState, useRef } from "react";
 import {
@@ -71,6 +73,7 @@ export function MemoryWorkspace({ locale }: { locale: string }) {
       !!s.pending,
   );
   const display = useDisplayStore();
+  const replayActive = useReplayStore((s) => s.active);
   const [query, setQuery] = useState("");
   const [year, setYear] = useState("all");
   const [source, setSource] = useState("all");
@@ -99,6 +102,19 @@ export function MemoryWorkspace({ locale }: { locale: string }) {
     selectedNodeId,
     display.setOrbiting,
   ]);
+  useEffect(() => {
+    if (!display.chapterIds) return;
+    setYear("all");
+    setSource("all");
+    setQuery("");
+    setSelectedNode(null);
+    setBrowseOpen(true);
+    setSettingsOpen(false);
+  }, [display.chapterIds, setSelectedNode]);
+  useEffect(() => {
+    if (browseOpen || settingsOpen || selectedNodeId)
+      useReplayStore.getState().pause();
+  }, [browseOpen, settingsOpen, selectedNodeId]);
   const isMap = viewMode !== "timeline";
   const headerRef = useRef<HTMLElement>(null);
   const toolbarRef = useRef<HTMLDivElement>(null);
@@ -113,11 +129,13 @@ export function MemoryWorkspace({ locale }: { locale: string }) {
   const toggleRef = useRef<HTMLButtonElement>(null);
   function closeBrowser() {
     setBrowseOpen(false);
+    display.setChapter(null);
     toggleRef.current?.focus();
   }
   useEffect(() => {
     setBrowseOpen(false);
     setSettingsOpen(false);
+    useDisplayStore.getState().setChapter(null);
     if (viewMode === "timeline") {
       useDisplayStore.getState().setImmersive(false);
       useDisplayStore.getState().setOrbiting(false);
@@ -186,6 +204,7 @@ export function MemoryWorkspace({ locale }: { locale: string }) {
       nodes
         .filter(
           (n) =>
+            (!display.chapterIds || display.chapterIds.includes(n.id)) &&
             (year === "all" || String(n.year) === year) &&
             (source === "all" ||
               (source === "draft" ? n.isDraft : memorySource(n) === source)) &&
@@ -205,7 +224,7 @@ export function MemoryWorkspace({ locale }: { locale: string }) {
               .includes(query.trim().toLowerCase()),
         )
         .sort((a, b) => b.year - a.year),
-    [nodes, year, source, query],
+    [nodes, year, source, query, display.chapterIds],
   );
   const years = [
     ...new Set(
@@ -238,6 +257,7 @@ export function MemoryWorkspace({ locale }: { locale: string }) {
           key={key}
           aria-pressed={viewMode === key}
           onClick={() => {
+            useReplayStore.getState().close();
             setFlyingOver(false);
             setCameraTarget(null);
             setViewMode(key);
@@ -257,19 +277,14 @@ export function MemoryWorkspace({ locale }: { locale: string }) {
       aria-pressed={display.orbiting}
       disabled={display.reducedMotion || systemReduced}
       onClick={() => {
+        useReplayStore.getState().close();
         setCameraTarget(null);
         setSelectedNode(null);
         display.setOrbiting(!display.orbiting);
       }}
     >
       {display.orbiting ? <Pause size={13} /> : <Play size={13} />}
-      {display.orbiting
-        ? en
-          ? "Pause"
-          : "暂停环游"
-        : en
-          ? "Orbit"
-          : "环游视角"}
+      {display.orbiting ? (en ? "Pause" : "暂停") : en ? "Orbit" : "环游"}
     </button>
   );
   return (
@@ -338,6 +353,7 @@ export function MemoryWorkspace({ locale }: { locale: string }) {
             aria-controls="map-browse-panel"
             onClick={() => {
               setSettingsOpen(false);
+              display.setChapter(null);
               if (!browseOpen) setSelectedNode(null);
               setBrowseOpen((v) => !v);
             }}
@@ -355,6 +371,7 @@ export function MemoryWorkspace({ locale }: { locale: string }) {
             aria-expanded={settingsOpen}
             aria-controls="map-settings-panel"
             onClick={() => {
+              display.setChapter(null);
               setBrowseOpen(false);
               if (!settingsOpen) {
                 setSelectedNode(null);
@@ -389,7 +406,7 @@ export function MemoryWorkspace({ locale }: { locale: string }) {
           </button>
         </div>
       )}
-      {isMap && (
+      {isMap && !replayActive && (
         <div
           className="map-action-dock"
           aria-label={en ? "Explore your universe" : "探索时空宇宙"}
@@ -405,11 +422,13 @@ export function MemoryWorkspace({ locale }: { locale: string }) {
             title={en ? "Return to a personal memory" : "回到一颗记忆星球"}
           >
             <Dice5 size={17} />
-            <span>{en ? "Rediscover" : "拾光"}</span>
+            <span>{en ? "Recall" : "拾光"}</span>
           </button>
+          <LifeReplayEntry locale={locale} />
           {orbitToggle}
           <button
             className="dock-add"
+            aria-label={en ? "Write a memory" : "记一件事"}
             onClick={() => {
               setSettingsOpen(false);
               if (demo) {
@@ -419,12 +438,13 @@ export function MemoryWorkspace({ locale }: { locale: string }) {
             }}
           >
             <Plus size={17} />
-            <span>{en ? "Write a memory" : "记一件事"}</span>
+            <span>{en ? "Write" : "记录"}</span>
           </button>
         </div>
       )}
       {isMap && <PlanetTourCard locale={locale} />}
-      {isMap && display.immersive && orbitToggle}
+      {isMap && display.immersive && !replayActive && orbitToggle}
+      {isMap && <LifeReplay locale={locale} />}
       {isMap && display.immersive && (
         <button
           ref={exitImmersiveRef}
@@ -448,7 +468,23 @@ export function MemoryWorkspace({ locale }: { locale: string }) {
       >
         {isMap && (
           <div className="map-browser-heading">
-            <span>{en ? "Find a moment" : "寻找一段记忆"}</span>
+            <span>
+              {display.chapterIds
+                ? en
+                  ? `Chapter · ${display.chapterIds.length} memories`
+                  : `这个阶段 · ${display.chapterIds.length} 段记忆`
+                : en
+                  ? "Find a moment"
+                  : "寻找一段记忆"}
+            </span>
+            {display.chapterIds && (
+              <button
+                className="text-button"
+                onClick={() => display.setChapter(null)}
+              >
+                {en ? "All memories" : "查看全部记忆"}
+              </button>
+            )}
             <button className="text-button" onClick={closeBrowser}>
               <ChevronUp size={17} />
               {en ? "Close panel, see map" : "收起面板，看星图"}
@@ -530,7 +566,7 @@ export function MemoryWorkspace({ locale }: { locale: string }) {
                         profile?.birthYear ?? 1990,
                         useLifeMapStore.getState().centerLat,
                         useLifeMapStore.getState().centerLng,
-                        visibleNodes,
+                        nodes,
                       ),
                     );
                 }}
@@ -630,7 +666,9 @@ export function MemoryWorkspace({ locale }: { locale: string }) {
               </section>
             )}
             {(viewMode === "timeline" ||
+              browseOpen ||
               query ||
+              display.chapterIds ||
               year !== "all" ||
               source !== "all") && (
               <div className="memory-list">
@@ -653,7 +691,7 @@ export function MemoryWorkspace({ locale }: { locale: string }) {
                                   profile?.birthYear ?? 1990,
                                   useLifeMapStore.getState().centerLat,
                                   useLifeMapStore.getState().centerLng,
-                                  visibleNodes,
+                                  nodes,
                                 ),
                               );
                             if (isMap) closeBrowser();
@@ -873,7 +911,13 @@ export function MemoryWorkspace({ locale }: { locale: string }) {
               {en ? "Era context" : "时代背景"} · {visibleEraCount}
             </span>
             <span>
-              {en ? "Drag to rotate · Pinch to zoom" : "拖动旋转 · 双指缩放"}
+              {viewMode === "galaxy"
+                ? en
+                  ? "Drag to rotate · Pinch to zoom"
+                  : "拖动旋转 · 双指缩放"
+                : en
+                  ? "Drag to pan · Pinch to zoom"
+                  : "拖动平移 · 双指缩放"}
             </span>
           </div>
           <MusicSettings locale={locale} />

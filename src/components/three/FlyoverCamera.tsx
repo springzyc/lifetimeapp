@@ -74,7 +74,7 @@ export function FlyoverCamera() {
         birthYear,
         centerLat,
         centerLng,
-        nodesRef.current,
+        useLifeMapStore.getState().nodes,
       ),
     );
 

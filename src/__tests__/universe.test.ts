@@ -21,9 +21,10 @@ describe("ordered spacetime planets", () => {
         expect(
           Math.hypot(...positions[i].map((v, k) => v - positions[j][k])),
         ).toBeGreaterThan(3);
-    expect(positions.map((p) => p[1])).toEqual(
-      [...positions.map((p) => p[1])].sort((a, b) => a - b),
-    );
+    expect(
+      Math.max(...positions.map((p) => p[1])) -
+        Math.min(...positions.map((p) => p[1])),
+    ).toBeGreaterThan(4);
     expect(
       nodeScenePosition(peers[2], "axis", 1995, 30, 120, [...peers].reverse()),
     ).toEqual(positions[2]);

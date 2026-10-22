@@ -21,19 +21,31 @@ export function PlanetTour({
   const immersive = useDisplayStore((s) => s.immersive);
   const orbiting = useDisplayStore((s) => s.orbiting),
     setTourNode = useDisplayStore((s) => s.setTourNode);
-  const { viewMode, centerLat, centerLng } = useLifeMapStore();
+  const { nodes: allNodes, viewMode, centerLat, centerLng } = useLifeMapStore();
   const targets = useMemo(() => {
-    const birth = inferBirthYear(nodes);
+    const birth = inferBirthYear(allNodes);
     return [...nodes]
       .filter((n) => n.position)
-      .sort((a, b) => a.year - b.year || a.id.localeCompare(b.id))
+      .sort(
+        (a, b) =>
+          a.year - b.year ||
+          (a.date ?? "").localeCompare(b.date ?? "") ||
+          a.id.localeCompare(b.id),
+      )
       .map((n) => ({
         id: n.id,
         position: new THREE.Vector3(
-          ...nodeScenePosition(n, viewMode, birth, centerLat, centerLng, nodes),
+          ...nodeScenePosition(
+            n,
+            viewMode,
+            birth,
+            centerLat,
+            centerLng,
+            allNodes,
+          ),
         ),
       }));
-  }, [nodes, viewMode, centerLat, centerLng]);
+  }, [nodes, allNodes, viewMode, centerLat, centerLng]);
   const elapsed = useRef(0),
     last = useRef(-1),
     center = useRef(new THREE.Vector3()),

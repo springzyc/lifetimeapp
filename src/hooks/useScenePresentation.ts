@@ -3,10 +3,12 @@ import { useEffect, useMemo, useState } from "react";
 import { useLifeMapStore } from "@/store/useLifeMapStore";
 import { useDisplayStore } from "@/store/useDisplayStore";
 import { selectSceneNodes } from "@/lib/scenePresentation";
+import { useReplayStore } from "@/store/useReplayStore";
 
 export function useScenePresentation() {
   const nodes = useLifeMapStore((s) => s.nodes);
   const selectedId = useLifeMapStore((s) => s.selectedNodeId);
+  const replayId = useReplayStore((s) => (s.active ? s.highlightId : null));
   const density = useDisplayStore((s) => s.eraDensity);
   const [narrow, setNarrow] = useState(true);
   useEffect(() => {
@@ -21,8 +23,8 @@ export function useScenePresentation() {
     [nodes, density, narrow],
   );
   const visibleNodes = useMemo(
-    () => selectSceneNodes(nodes, density, narrow, selectedId),
-    [nodes, density, narrow, selectedId],
+    () => selectSceneNodes(nodes, density, narrow, selectedId ?? replayId),
+    [nodes, density, narrow, selectedId, replayId],
   );
   return { overviewNodes, visibleNodes, narrow };
 }

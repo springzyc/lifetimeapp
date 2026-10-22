@@ -9,9 +9,15 @@ import { inferBirthYear } from "@/lib/galaxyLayout";
 import { memorySource } from "@/lib/memories";
 /** Public events follow one outer chronological lane, without implying personal causation. */
 export function EraThreads({ nodes }: { nodes: EraNode[] }) {
-  const { viewMode, centerLat, centerLng, selectedNodeId } = useLifeMapStore();
+  const {
+    nodes: allNodes,
+    viewMode,
+    centerLat,
+    centerLng,
+    selectedNodeId,
+  } = useLifeMapStore();
   const points = useMemo(() => {
-    const birth = inferBirthYear(nodes);
+    const birth = inferBirthYear(allNodes);
     const era = nodes
       .filter((n) => memorySource(n) === "era" && n.position)
       .sort((a, b) => a.year - b.year || a.id.localeCompare(b.id));
@@ -19,7 +25,14 @@ export function EraThreads({ nodes }: { nodes: EraNode[] }) {
     const positions = era.map(
       (n) =>
         new THREE.Vector3(
-          ...nodeScenePosition(n, viewMode, birth, centerLat, centerLng, nodes),
+          ...nodeScenePosition(
+            n,
+            viewMode,
+            birth,
+            centerLat,
+            centerLng,
+            allNodes,
+          ),
         ),
     );
     return new THREE.CatmullRomCurve3(
@@ -27,7 +40,7 @@ export function EraThreads({ nodes }: { nodes: EraNode[] }) {
       false,
       "centripetal",
     ).getPoints(Math.min(240, era.length * 16));
-  }, [nodes, viewMode, centerLat, centerLng]);
+  }, [nodes, allNodes, viewMode, centerLat, centerLng]);
   if (points.length < 2) return null;
   return (
     <Line

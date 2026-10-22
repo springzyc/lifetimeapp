@@ -80,7 +80,7 @@ export function ConnectionTrails({
         birthYear,
         centerLat,
         centerLng,
-        visibleNodes,
+        nodes,
       );
 
     const visibleIds = new Set(visibleNodes.map((n) => n.id));

@@ -1,5 +1,6 @@
 "use client";
 
+import { useReplayStore } from "@/store/useReplayStore";
 import { Suspense, useRef, useEffect, useState } from "react";
 import { Canvas, useFrame, useThree } from "@react-three/fiber";
 import { OrbitControls } from "@react-three/drei";
@@ -93,12 +94,18 @@ function RenderPolicy({
       useDisplayStore.setState({ sceneError: "WebGL context lost" });
       useLifeMapStore.getState().setViewMode("timeline");
     };
+    const interact = () => {
+      useDisplayStore.getState().setOrbiting(false);
+      useReplayStore.getState().pause();
+    };
     sync();
     document.addEventListener("visibilitychange", sync);
     gl.domElement.addEventListener("webglcontextlost", lost);
+    gl.domElement.addEventListener("pointerdown", interact);
     return () => {
       document.removeEventListener("visibilitychange", sync);
       gl.domElement.removeEventListener("webglcontextlost", lost);
+      gl.domElement.removeEventListener("pointerdown", interact);
     };
   }, [gl, setFrameloop, invalidate, reduced, flying]);
   useEffect(() => {
@@ -115,7 +122,7 @@ function RenderPolicy({
               birth,
               state.centerLat,
               state.centerLng,
-              overviewNodes,
+              state.nodes,
             ),
           ),
       );
@@ -132,10 +139,10 @@ function RenderPolicy({
     const direction =
       mode === "galaxy"
         ? new THREE.Vector3(0.26, 0.85, 1).normalize()
-        : new THREE.Vector3(0.4, 0.27, 1).normalize();
+        : new THREE.Vector3(0.08, 0.08, 1).normalize();
     const preferredUp =
       aspect < 1
-        ? new THREE.Vector3(mode === "galaxy" ? -0.7 : -0.22, 1, 0).normalize()
+        ? new THREE.Vector3(mode === "galaxy" ? -0.7 : 0, 1, 0).normalize()
         : new THREE.Vector3(0, 1, 0);
     const right = new THREE.Vector3()
       .crossVectors(preferredUp, direction)
@@ -192,6 +199,7 @@ export function LifeMapCanvas({ locale }: LifeMapCanvasProps) {
   const isFlyingOver = useFlyoverStore((s) => s.isFlyingOver);
   const viewMode = useLifeMapStore((s) => s.viewMode);
   const isGalaxy = viewMode === "galaxy";
+  const replayActive = useReplayStore((s) => s.active);
   const { quality, reducedMotion, spaceTime, orbiting, setOrbiting } =
     useDisplayStore();
   const [narrow, setNarrow] = useState(false);
@@ -268,7 +276,7 @@ export function LifeMapCanvas({ locale }: LifeMapCanvasProps) {
         {!isGalaxy && (
           <>
             {spaceTime && <ConstellationGuide />}
-            <BranchTrails locale={locale} />
+            {!replayActive && <BranchTrails locale={locale} />}
           </>
         )}
         {isGalaxy && (
@@ -277,16 +285,16 @@ export function LifeMapCanvas({ locale }: LifeMapCanvasProps) {
             {!spaceTime && <GalaxySpiralArm />}
           </>
         )}
-        <LifeThread />
+        <LifeThread reduced={reduced} />
         <CityNodes
           locale={locale}
           lightweight={low}
           nodes={visibleNodes}
           reduced={reduced}
         />
-        <EraThreads nodes={visibleNodes} />
+        {!replayActive && <EraThreads nodes={visibleNodes} />}
         <SceneCaptions nodes={visibleNodes} locale={locale} />
-        <ConnectionTrails visibleNodes={visibleNodes} />
+        {!replayActive && <ConnectionTrails visibleNodes={visibleNodes} />}
       </Suspense>
 
       <RenderPolicy
@@ -306,6 +314,16 @@ export function LifeMapCanvas({ locale }: LifeMapCanvasProps) {
         makeDefault
         enabled={!isFlyingOver}
         onStart={() => setOrbiting(false)}
+        enableRotate={isGalaxy}
+        mouseButtons={{
+          LEFT: isGalaxy ? THREE.MOUSE.ROTATE : THREE.MOUSE.PAN,
+          MIDDLE: THREE.MOUSE.DOLLY,
+          RIGHT: THREE.MOUSE.PAN,
+        }}
+        touches={{
+          ONE: isGalaxy ? THREE.TOUCH.ROTATE : THREE.TOUCH.PAN,
+          TWO: THREE.TOUCH.DOLLY_PAN,
+        }}
         enableDamping
         dampingFactor={0.05}
         minDistance={3}

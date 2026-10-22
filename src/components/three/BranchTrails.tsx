@@ -6,7 +6,6 @@ import { Line, Html } from "@react-three/drei";
 import * as THREE from "three";
 import { useLifeMapStore } from "@/store/useLifeMapStore";
 import { branchSceneView } from "@/lib/scenePositions";
-import { useScenePresentation } from "@/hooks/useScenePresentation";
 import { inferBirthYear } from "@/lib/galaxyLayout";
 import { useBranchStore } from "@/store/useBranchStore";
 import type { Branch, BranchNode } from "@/types/branch";
@@ -233,7 +232,6 @@ function BranchGroup({ branch, locale }: { branch: Branch; locale: string }) {
 
 export function BranchTrails({ locale }: { locale: string }) {
   const branches = useBranchStore((s) => s.branches);
-  const { visibleNodes } = useScenePresentation();
   const { nodes, centerLat, centerLng } = useLifeMapStore();
   const visible = useMemo(
     () =>
@@ -246,10 +244,10 @@ export function BranchTrails({ locale }: { locale: string }) {
             inferBirthYear(nodes),
             centerLat,
             centerLng,
-            visibleNodes,
+            nodes,
           ),
         ),
-    [branches, nodes, centerLat, centerLng, visibleNodes],
+    [branches, nodes, centerLat, centerLng],
   );
 
   if (!visible.length) return null;

@@ -2086,27 +2086,31 @@ body {
   position: absolute;
   top: 0;
   left: 0;
-  height: 35px;
+  height: 42px;
   padding: 0 0 0 8px;
   border-left: 1px solid #e0bf7770;
   text-align: left;
   pointer-events: auto;
-  color: #f0dfb9;
+  color: #eee7d8;
   text-shadow:
     0 1px 8px #03050d,
     0 0 5px #03050d;
-  font-size: 11px;
+  font-size: 13px;
   line-height: 1.5;
   transition: opacity 0.2s;
 }
 .constellation-caption strong {
   display: block;
-  font-weight: 500;
+  font-weight: 600;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
 }
 .constellation-caption span {
+  display: block;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
   font-size: 10px;
   color: #b1a791;
 }
@@ -2695,4 +2699,95 @@ body {
 
 .app-root:has(.map-settings-panel:not([hidden])) .music-floating {
   display: none;
+}
+
+/* Replay temporarily replaces the action dock, leaving the universe edge-to-edge. */
+.life-replay {
+  position: absolute;
+  z-index: 12;
+  pointer-events: auto;
+  left: 50%;
+  bottom: calc(12px + env(safe-area-inset-bottom));
+  transform: translateX(-50%);
+  width: min(540px, calc(100% - 24px));
+  padding: 12px 14px 8px;
+  background: #0d1420f5;
+  border: 1px solid #a8b7c533;
+  border-radius: 14px;
+  box-shadow: 0 8px 28px #0005;
+}
+.replay-heading {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+}
+.replay-heading > strong {
+  color: #e1c68d;
+  font-size: 25px;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+}
+.replay-story {
+  min-width: 0;
+  flex: 1;
+}
+.replay-story > span {
+  display: block;
+  font-size: 13px;
+  color: #e8e6de;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.replay-story small {
+  color: #9caebf;
+  font-size: 10px;
+}
+.replay-transport {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.replay-range {
+  flex: 1;
+  min-width: 0;
+}
+.replay-range input {
+  width: 100%;
+  min-height: 32px;
+  display: block;
+  accent-color: #d4ba80;
+  cursor: pointer;
+}
+.replay-range > div {
+  display: flex;
+  justify-content: space-between;
+  color: #98a9ba;
+  font-size: 10px;
+  font-variant-numeric: tabular-nums;
+}
+.replay-enter {
+  white-space: nowrap;
+  font-size: 11px;
+  min-height: 44px;
+}
+.life-replay button:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+@media (max-width: 420px) {
+  .map-action-dock {
+    width: calc(100% - 24px);
+  }
+  .map-action-dock > button {
+    padding: 4px 5px;
+    gap: 4px;
+    font-size: 11px;
+  }
+}
+
+.life-replay[data-complete="true"] .replay-story > span {
+  white-space: normal;
+  font-size: 12px;
+  line-height: 1.5;
 }

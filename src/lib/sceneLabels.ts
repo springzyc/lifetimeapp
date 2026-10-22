@@ -3,6 +3,7 @@ export interface SceneAnchor {
   x: number;
   y: number;
   radius: number;
+  labelWidth?: number;
 }
 export interface SceneLabel {
   id: string;
@@ -21,8 +22,7 @@ export function placeSceneLabels(
   safeArea: { top: number; bottom: number } = { top: 12, bottom: 12 },
 ): SceneLabel[] {
   const result: SceneLabel[] = [];
-  const w = Math.min(width < 768 ? 120 : 152, width - 20),
-    h = 35,
+  const h = 42,
     gap = 7;
   const intersects = (a: SceneLabel, b: SceneLabel) =>
     a.x < b.x + b.width + gap &&
@@ -30,6 +30,10 @@ export function placeSceneLabels(
     a.y < b.y + b.height + gap &&
     a.y + a.height + gap > b.y;
   for (const anchor of anchors) {
+    const w = Math.min(
+      anchor.labelWidth ?? (width < 768 ? 144 : 188),
+      width - 20,
+    );
     if (anchor.x < 0 || anchor.x > width || anchor.y < 0 || anchor.y > height)
       continue;
     const r = anchor.radius + 10;
@@ -44,7 +48,7 @@ export function placeSceneLabels(
     for (const [dx, dy] of positions) {
       const label = {
         id: anchor.id,
-        x: anchor.x + dx,
+        x: Math.max(10, Math.min(width - 10 - w, anchor.x + dx)),
         y: anchor.y + dy,
         width: w,
         height: h,
