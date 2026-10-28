@@ -2791,3 +2791,104 @@ body {
   font-size: 12px;
   line-height: 1.5;
 }
+
+/* Story labels face the open center of the S curve; type carries the hierarchy. */
+.constellation-caption.is-story {
+  padding: 0;
+  border: 0;
+  color: #edeef1;
+  line-height: 1.45;
+  text-shadow:
+    0 1px 6px #050710,
+    0 0 3px #050710;
+}
+.constellation-caption.is-story span {
+  color: #9695a2;
+}
+.constellation-caption.is-story.is-era {
+  color: #879eaf;
+}
+.constellation-caption.is-story.is-era strong {
+  font-weight: 400;
+}
+.constellation-caption.is-story.is-era span {
+  color: #76889c;
+}
+.constellation-caption.is-story.is-era.is-focused,
+.constellation-caption.is-story.is-era:hover {
+  color: #d1dce5;
+}
+
+.replay-cinematic-hud {
+  position: absolute;
+  z-index: 6;
+  inset: calc(22px + env(safe-area-inset-top)) 24px auto;
+  display: flex;
+  justify-content: space-between;
+  gap: 18px;
+  pointer-events: none;
+  color: #eeedf0;
+}
+.replay-cinematic-brand strong {
+  display: block;
+  font-size: 16px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+}
+.replay-cinematic-brand span {
+  display: block;
+  margin-top: 5px;
+  color: #83838f;
+  font-size: 10px;
+  letter-spacing: 0.12em;
+}
+.replay-cinematic-year {
+  text-align: right;
+  max-width: 55%;
+}
+.replay-cinematic-year > strong {
+  display: block;
+  font-size: 44px;
+  line-height: 1;
+  font-weight: 400;
+  font-variant-numeric: tabular-nums;
+}
+.replay-cinematic-year > span {
+  display: block;
+  margin-top: 7px;
+  font-size: 11px;
+  color: #9694a0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.life-replay.is-cinematic {
+  padding: 8px 10px;
+  width: min(680px, calc(100% - 24px));
+}
+.life-replay.is-cinematic .replay-heading,
+.life-replay.is-cinematic .replay-range > div {
+  display: none;
+}
+.life-replay.is-cinematic .replay-transport {
+  min-height: 44px;
+}
+.is-immersive .workspace-map:has(.replay-cinematic-hud) .immersive-exit {
+  left: 50%;
+  right: auto;
+  transform: translateX(-50%);
+  top: calc(22px + env(safe-area-inset-top));
+  width: 44px;
+  height: 44px;
+  min-width: 44px;
+  padding: 0;
+}
+.is-immersive .workspace-map:has(.replay-cinematic-hud) .immersive-exit span {
+  display: none;
+}
+
+@media (min-width: 768px) {
+  .replay-cinematic-year > strong {
+    font-size: 58px;
+  }
+}

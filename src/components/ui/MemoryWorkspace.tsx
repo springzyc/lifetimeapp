@@ -567,6 +567,7 @@ export function MemoryWorkspace({ locale }: { locale: string }) {
                         useLifeMapStore.getState().centerLat,
                         useLifeMapStore.getState().centerLng,
                         nodes,
+                        display.sceneFrame,
                       ),
                     );
                 }}
@@ -692,6 +693,7 @@ export function MemoryWorkspace({ locale }: { locale: string }) {
                                   useLifeMapStore.getState().centerLat,
                                   useLifeMapStore.getState().centerLng,
                                   nodes,
+                                  display.sceneFrame,
                                 ),
                               );
                             if (isMap) closeBrowser();

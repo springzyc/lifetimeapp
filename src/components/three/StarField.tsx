@@ -12,7 +12,7 @@ const vertex = `
     gl_Position=projectionMatrix*mv;
     // Pixel-sized stars never turn into large fuzzy discs as the camera moves.
     gl_PointSize=aSize*uPixelRatio;
-    vColor=aColor;vAlpha=.86+.08*sin(uTime*.32+aPhase);
+    vColor=aColor;vAlpha=.70+.22*sin(uTime*.85+aPhase);
   }
 `;
 const fragment = `
@@ -35,6 +35,8 @@ export function StarField({
   reduced?: boolean;
 }) {
   const material = useRef<THREE.ShaderMaterial>(null);
+  const field = useRef<THREE.Points>(null);
+  const elapsed = useRef(0);
   const uniforms = useMemo(
     () => ({ uTime: { value: 0 }, uPixelRatio: { value: 1 } }),
     [],
@@ -85,13 +87,17 @@ export function StarField({
     return result;
   }, [low]);
   useEffect(() => () => geometry.dispose(), [geometry]);
-  useFrame(({ clock, gl }) => {
+  useFrame(({ gl }, delta) => {
     if (!material.current) return;
-    material.current.uniforms.uTime.value = reduced ? 0 : clock.elapsedTime;
+    if (!reduced) elapsed.current += Math.min(delta, 0.1);
+    material.current.uniforms.uTime.value = reduced ? 0 : elapsed.current;
     material.current.uniforms.uPixelRatio.value = gl.getPixelRatio();
+    if (field.current)
+      field.current.rotation.y = reduced ? 0 : elapsed.current * 0.002;
   });
   return (
     <points
+      ref={field}
       name="distant-starfield"
       geometry={geometry}
       frustumCulled={false}

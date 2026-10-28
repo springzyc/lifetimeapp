@@ -1,10 +1,15 @@
 import type { EraNode } from "@/types/node";
 import { isPersonalMemory, memorySource } from "./memories";
+import { storyPlanetPixels, type SceneFrame } from "./storyScene";
 
 export type EraDensity = "curated" | "expanded" | "hidden";
 
 /** Large collections have chapter representatives, with every underlying record reachable. */
-export function personalChapters(nodes: EraNode[], narrow: boolean) {
+export function personalChapters(
+  nodes: EraNode[],
+  narrow: boolean,
+  frame?: SceneFrame,
+) {
   const personal = nodes
     .filter(isPersonalMemory)
     .sort(
@@ -13,8 +18,15 @@ export function personalChapters(nodes: EraNode[], narrow: boolean) {
         (a.date ?? "").localeCompare(b.date ?? "") ||
         a.id.localeCompare(b.id),
     );
-  const budget = narrow ? 12 : 18;
-  if (personal.length <= 24)
+  const budget = frame
+    ? Math.max(
+        6,
+        Math.min(narrow ? 12 : 14, Math.floor((frame.height - 190) / 50)),
+      )
+    : narrow
+      ? 12
+      : 18;
+  if (personal.length <= (frame ? budget : 24))
     return personal.map((node) => ({ node, ids: [node.id] }));
   return Array.from({ length: Math.min(budget, personal.length) }, (_, i) => {
     const group = personal.slice(
@@ -49,6 +61,7 @@ export function selectSceneNodes(
   density: EraDensity,
   narrow: boolean,
   selectedId: string | null = null,
+  frame?: SceneFrame,
 ): EraNode[] {
   const personal = nodes.filter((n) => memorySource(n) !== "era");
   const era = nodes.filter((n) => memorySource(n) === "era");
@@ -96,7 +109,7 @@ export function selectSceneNodes(
   // A search result must remain visible even when its context layer is hidden.
   if (selectedId) picked.add(selectedId);
   const representatives = new Set(
-    personalChapters(nodes, narrow).map((c) => c.node.id),
+    personalChapters(nodes, narrow, frame).map((c) => c.node.id),
   );
   return nodes.filter(
     (n) =>
@@ -113,8 +126,24 @@ export function nodeDisplayRadius(
   fov: number,
   height: number,
   personal: boolean,
+  story?: {
+    width: number;
+    importance: number;
+    height?: number;
+    personalCount?: number;
+  },
 ) {
-  const minimumPixels = personal ? 18 : 10;
+  const minimumPixels = story
+    ? storyPlanetPixels(
+        story.importance,
+        story.width,
+        personal,
+        story.height,
+        story.personalCount,
+      )
+    : personal
+      ? 18
+      : 10;
   const floor =
     (minimumPixels * 2 * Math.tan((fov * Math.PI) / 360) * Math.max(1, depth)) /
     Math.max(1, height);

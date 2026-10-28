@@ -1,6 +1,7 @@
 "use client";
 import { useReplayStore } from "@/store/useReplayStore";
 import { replayMemories } from "@/lib/lifeReplay";
+import { storyComposition, storyTypography } from "@/lib/storyScene";
 import { personalChapters } from "@/lib/scenePresentation";
 import { planetAppearance } from "@/lib/planetAppearance";
 import { useMemo, useRef } from "react";
@@ -22,15 +23,19 @@ export function SceneCaptions({
 }) {
   const { size, scene, camera } = useThree();
   const allNodes = useLifeMapStore((s) => s.nodes);
+  const composition = useMemo(
+    () => storyComposition(allNodes, size),
+    [allNodes, size.width, size.height],
+  );
   const chapters = useMemo(
     () =>
       new Map(
-        personalChapters(allNodes, size.width < 768).map((c) => [
-          c.node.id,
-          c.ids,
-        ]),
+        personalChapters(allNodes, size.width < 768, {
+          width: size.width,
+          height: size.height,
+        }).map((c) => [c.node.id, c.ids]),
       ),
-    [allNodes, size.width],
+    [allNodes, size.width, size.height],
   );
   const chapterRanges = useMemo(() => {
     const years = new Map(allNodes.map((n) => [n.id, n.year]));
@@ -43,6 +48,13 @@ export function SceneCaptions({
     );
   }, [allNodes, chapters]);
   const subtitle = (n: EraNode) => {
+    if (n.capsule) {
+      const year = n.capsuleUnlockYear ?? n.year;
+      const title = locale === "en" ? n.titleEn || n.title : n.title;
+      return title.includes(String(year))
+        ? `${locale === "en" ? "For your future self" : "写给未来"}${n.city ? ` · ${locale === "en" ? n.cityEn || n.city : n.city}` : ""}`
+        : `${year} · ${locale === "en" ? "For your future self" : "写给未来"}`;
+    }
     const count = chapters.get(n.id)?.length ?? 1;
     if (count > 1 && !replayActive)
       return `${chapterRanges.get(n.id)} · ${count} ${locale === "en" ? "memories ↗" : "段记忆 ↗"}`;
@@ -50,6 +62,10 @@ export function SceneCaptions({
   };
   const selectNode = useLifeMapStore((s) => s.setSelectedNode);
   const viewMode = useLifeMapStore((s) => s.viewMode);
+  const typography =
+    viewMode === "axis"
+      ? storyTypography(size.width, size.height)
+      : { title: 13, subtitle: 10, height: 42, leading: 1.45 };
   const selected = useLifeMapStore((s) => s.selectedNodeId);
   const replayActive = useReplayStore((s) => s.active);
   const replayHighlight = useReplayStore((s) => s.highlightId);
@@ -67,7 +83,7 @@ export function SceneCaptions({
         ? replayMemories(nodes).filter((n) => n.year <= cursor)
         : nodes.filter(isPersonalMemory)
     ).sort((a, b) => a.year - b.year || a.id.localeCompare(b.id));
-    const count = size.width < 768 ? 10 : 14;
+    const count = size.width < 768 ? 12 : 18;
     const key =
       personal.length <= count
         ? personal
@@ -79,7 +95,19 @@ export function SceneCaptions({
     const era = nodes
       .filter((n) => !replayActive && memorySource(n) === "era")
       .sort((a, b) => b.importance - a.importance || a.year - b.year)
-      .slice(0, size.width < 768 ? 2 : 3);
+      .slice(
+        0,
+        viewMode === "axis"
+          ? composition.sparse
+            ? nodes.length
+            : 0
+          : size.width < 768
+            ? 2
+            : 3,
+      );
+    const capsules = nodes
+      .filter((n) => n.capsule && !replayActive)
+      .slice(0, 3);
     const current = replayActive ? replayHighlight : null;
     const focused = [current, selected, touring, hovered]
       .map((id) => nodes.find((n) => n.id === id))
@@ -88,7 +116,20 @@ export function SceneCaptions({
           !!n && (!replayActive || (isPersonalMemory(n) && n.year <= cursor)),
       );
     return [
-      ...new Map([...focused, ...key, ...era].map((n) => [n.id, n])).values(),
+      ...new Map(
+        [
+          ...focused,
+          ...key.filter(
+            (n) =>
+              personal.length <= 3 ||
+              n.importance >= 5 ||
+              n.id === personal[0]?.id ||
+              n.id === personal.at(-1)?.id,
+          ),
+          ...capsules,
+          ...era,
+        ].map((n) => [n.id, n]),
+      ).values(),
     ];
   }, [
     nodes,
@@ -96,11 +137,25 @@ export function SceneCaptions({
     touring,
     hovered,
     size.width,
+    viewMode,
+    composition.sparse,
     replayActive,
     replayHighlight,
     cursor,
   ]);
+  const focused = (id: string) =>
+    id === selected || id === touring || id === hovered;
+  const captionType = (n: EraNode) =>
+    viewMode === "axis" && memorySource(n) === "era" && !focused(n.id)
+      ? {
+          title: typography.title - 2,
+          subtitle: typography.subtitle - 1,
+          height: typography.height - 4,
+          leading: 1.4,
+        }
+      : typography;
   const captionWidth = (n: EraNode) => {
+    const type = captionType(n);
     const title = locale === "en" ? n.titleEn || n.title : n.title;
     const sub = subtitle(n);
     const measure = (s: string, pixels: number) =>
@@ -109,8 +164,18 @@ export function SceneCaptions({
         0,
       );
     return Math.min(
-      size.width < 768 ? 144 : 188,
-      Math.max(86, measure(title, 13) + 12, measure(sub, 10) + 12),
+      viewMode === "axis"
+        ? size.width < 768
+          ? 182
+          : 260
+        : size.width < 768
+          ? 144
+          : 188,
+      Math.max(
+        86,
+        measure(title, type.title) + 4,
+        measure(sub, type.subtitle) + 4,
+      ),
     );
   };
   useFrame(() => {
@@ -139,9 +204,41 @@ export function SceneCaptions({
         radius: projectedRadius,
       });
     }
+    const routeObstacles: { x: number; y: number; radius: number }[] = [];
+    const curve = scene.getObjectByName("life-thread")?.userData.curve as
+      THREE.Curve<THREE.Vector3> | undefined;
+    if (viewMode === "axis" && !replayActive && curve) {
+      for (let i = 0; i <= 48; i++) {
+        curve.getPoint(i / 48, point).project(camera);
+        if (point.z >= -1 && point.z <= 1)
+          routeObstacles.push({
+            x: ((point.x + 1) * size.width) / 2,
+            y: ((1 - point.y) * size.height) / 2,
+            radius: 3,
+          });
+      }
+    }
     const anchors = candidates.flatMap((n) => {
       const p = obstacles.find((p) => p.id === n.id);
-      return p ? [{ ...p, labelWidth: captionWidth(n) }] : [];
+      return p
+        ? [
+            {
+              ...p,
+              labelWidth: captionWidth(n),
+              labelHeight: captionType(n).height,
+              labelObstacles:
+                memorySource(n) === "era" ? routeObstacles : undefined,
+              labelRadius:
+                p.radius * (planetAppearance(n).ring ? 1.35 : 1) + 12,
+              preferredSide:
+                viewMode === "axis"
+                  ? p.x < size.width / 2
+                    ? ("right" as const)
+                    : ("left" as const)
+                  : undefined,
+            },
+          ]
+        : [];
     });
     const placed = placeSceneLabels(
       anchors,
@@ -151,7 +248,9 @@ export function SceneCaptions({
       {
         top: 74,
         bottom: replayActive
-          ? 150
+          ? immersive
+            ? 90
+            : 150
           : touring
             ? immersive
               ? 120
@@ -161,6 +260,17 @@ export function SceneCaptions({
               : 84,
       },
     );
+    if (viewMode === "axis" && composition.sparse) {
+      const limit = size.width < 768 ? 1 : 2;
+      let contexts = 0;
+      for (let i = 0; i < placed.length; i++) {
+        const node = nodes.find((n) => n.id === placed[i].id);
+        if (node && memorySource(node) === "era" && ++contexts > limit) {
+          placed.splice(i, 1);
+          i--;
+        }
+      }
+    }
     for (const [id, element] of elements.current) {
       const p = placed.find((p) => p.id === id);
       element.style.visibility = p ? "visible" : "hidden";
@@ -170,8 +280,11 @@ export function SceneCaptions({
         element.dataset.starY = String(anchor.y);
         element.dataset.starRadius = String(anchor.radius);
       }
-      if (p)
+      if (p) {
+        element.style.textAlign = p.align;
+        element.dataset.labelAlign = p.align;
         element.style.transform = `translate3d(${Math.round(p.x)}px, ${Math.round(p.y)}px, 0)`;
+      }
     }
   });
   return (
@@ -181,9 +294,12 @@ export function SceneCaptions({
       zIndexRange={[3, 0]}
       style={{ pointerEvents: "none", width: size.width, height: size.height }}
     >
-      {candidates.map((n) => (
+      {nodes.map((n) => (
         <button
           type="button"
+          tabIndex={
+            candidates.some((candidate) => candidate.id === n.id) ? 0 : -1
+          }
           onClick={() => {
             const replay = useReplayStore.getState();
             if (replay.active) replay.seek(n.year, n.id);
@@ -197,13 +313,19 @@ export function SceneCaptions({
             if (element) elements.current.set(n.id, element);
             else elements.current.delete(n.id);
           }}
-          className={`constellation-caption ${memorySource(n) === "era" ? "is-era" : ""}`}
+          className={`constellation-caption ${memorySource(n) === "era" ? "is-era" : ""} ${viewMode === "axis" ? "is-story" : ""} ${focused(n.id) ? "is-focused" : ""}`}
           data-node-id={n.id}
           data-chapter-size={chapters.get(n.id)?.length ?? 1}
-          style={{ visibility: "hidden", width: captionWidth(n) }}
+          style={{
+            visibility: "hidden",
+            width: captionWidth(n),
+            height: captionType(n).height,
+            fontSize: captionType(n).title,
+            lineHeight: captionType(n).leading,
+          }}
         >
           <strong>{locale === "en" ? n.titleEn || n.title : n.title}</strong>
-          <span>
+          <span style={{ fontSize: captionType(n).subtitle }}>
             {n.timePrecision === "unknown"
               ? locale === "en"
                 ? "Date to add"

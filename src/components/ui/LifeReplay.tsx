@@ -1,5 +1,6 @@
 "use client";
 import { useEffect, useMemo, useRef, useState } from "react";
+import { MusicToggle } from "./BackgroundMusic";
 import { Play, Pause, RotateCcw, X, Film } from "lucide-react";
 import {
   replayMemories,
@@ -68,6 +69,7 @@ export function LifeReplay({ locale }: { locale: string }) {
   const replay = useReplayStore();
   const nodes = useLifeMapStore((s) => s.nodes);
   const mode = useLifeMapStore((s) => s.viewMode);
+  const immersive = useDisplayStore((s) => s.immersive);
   const reduced = useDisplayStore((s) => s.reducedMotion);
   const [systemReduced, setSystemReduced] = useState(false);
   const memories = useMemo(() => replayMemories(nodes), [nodes]);
@@ -142,109 +144,142 @@ export function LifeReplay({ locale }: { locale: string }) {
   if (!replay.active) return null;
   const motionReduced = reduced || systemReduced;
   return (
-    <section
-      className="life-replay"
-      aria-label={en ? "Life replay controls" : "人生回放控制"}
-      data-playing={replay.playing}
-      data-year={replay.timeCursorYear}
-      data-complete={complete}
-      data-current-node={current?.id}
-    >
-      <div className="replay-heading">
-        <strong>{Math.floor(replay.timeCursorYear)}</strong>
-        <div className="replay-story">
-          <span>
-            {complete
-              ? en
-                ? `${summary.count} memories · ${summary.cities} cities remembered`
-                : `${summary.count} 段个人经历 · 留下 ${summary.cities} 座城市的记忆`
-              : current
+    <>
+      {immersive && (
+        <div className="replay-cinematic-hud" aria-hidden="true">
+          <div className="replay-cinematic-brand">
+            <strong>{en ? "StarTrace" : "星迹 · StarTrace"}</strong>
+            <span>{en ? "YOUR LIFE IN ORBIT" : "你走过的这些年"}</span>
+          </div>
+          <div className="replay-cinematic-year">
+            <strong>{Math.floor(replay.timeCursorYear)}</strong>
+            <span>
+              {current
                 ? en
                   ? current.titleEn || current.title
                   : current.title
-                : en
-                  ? "Your memories, in time"
-                  : "沿着时间，回看你的记忆"}
-          </span>
-          <small>
-            {complete
-              ? en
-                ? "Pause here, or watch again"
-                : "可以停在这里，也可以再看一遍"
-              : en
-                ? "15-second replay · drag to revisit"
-                : motionReduced
-                  ? "减少动态已开启 · 拖动年份静态回看"
-                  : "15 秒回看 · 拖动可停在任意一年"}
-          </small>
-        </div>
-        <button
-          className="icon-button"
-          aria-label={en ? "Close replay" : "退出回放"}
-          onClick={closeReplayWithFocus}
-        >
-          <X size={17} />
-        </button>
-      </div>
-      <div className="replay-transport">
-        <button
-          ref={playRef}
-          className="icon-button"
-          disabled={motionReduced}
-          aria-label={
-            replay.playing
-              ? en
-                ? "Pause replay"
-                : "暂停回放"
-              : complete
-                ? en
-                  ? "Replay again"
-                  : "重新播放"
-                : en
-                  ? "Play replay"
-                  : "播放回放"
-          }
-          onClick={() => (replay.playing ? replay.pause() : replay.play())}
-        >
-          {replay.playing ? (
-            <Pause size={18} />
-          ) : complete ? (
-            <RotateCcw size={18} />
-          ) : (
-            <Play size={18} />
-          )}
-        </button>
-        <div className="replay-range">
-          <input
-            ref={rangeRef}
-            type="range"
-            min="0"
-            max="1000"
-            step="1"
-            value={Math.round((replay.elapsed / REPLAY_DURATION_MS) * 1000)}
-            aria-label={en ? "Replay year" : "回放年份"}
-            aria-valuetext={String(Math.floor(replay.timeCursorYear))}
-            onPointerDown={replay.pause}
-            onChange={(e) => replay.scrub(Number(e.target.value) / 1000)}
-          />
-          <div>
-            <span>{replay.start}</span>
-            <span>{replay.end}</span>
+                : ""}
+            </span>
           </div>
         </div>
-        {current && !replay.playing && (
+      )}
+      <section
+        className={`life-replay ${immersive ? "is-cinematic" : ""}`}
+        aria-label={en ? "Life replay controls" : "人生回放控制"}
+        data-playing={replay.playing}
+        data-year={replay.timeCursorYear}
+        data-complete={complete}
+        data-current-node={current?.id}
+      >
+        <div className="replay-heading">
+          <strong>{Math.floor(replay.timeCursorYear)}</strong>
+          <div className="replay-story">
+            <span>
+              {complete
+                ? en
+                  ? `${summary.count} memories · ${summary.cities} cities remembered`
+                  : `${summary.count} 段个人经历 · 留下 ${summary.cities} 座城市的记忆`
+                : current
+                  ? en
+                    ? current.titleEn || current.title
+                    : current.title
+                  : en
+                    ? "Your memories, in time"
+                    : "沿着时间，回看你的记忆"}
+            </span>
+            <small>
+              {complete
+                ? en
+                  ? "Pause here, or watch again"
+                  : "可以停在这里，也可以再看一遍"
+                : en
+                  ? "15-second replay · drag to revisit"
+                  : motionReduced
+                    ? "减少动态已开启 · 拖动年份静态回看"
+                    : "15 秒回看 · 拖动可停在任意一年"}
+            </small>
+          </div>
           <button
-            className="text-button replay-enter"
-            aria-label={en ? "Enter planet" : "进入星球"}
-            onClick={() => {
-              replay.close();
-              useLifeMapStore.getState().setSelectedNode(current.id);
-            }}
+            className="icon-button"
+            aria-label={en ? "Close replay" : "退出回放"}
+            onClick={closeReplayWithFocus}
           >
-            {en ? "Enter planet" : "进入星球"} →
+            <X size={17} />
           </button>
-        )}
-      </div>
-    </section>
+        </div>
+        <div className="replay-transport">
+          <button
+            ref={playRef}
+            className="icon-button"
+            disabled={motionReduced}
+            aria-label={
+              replay.playing
+                ? en
+                  ? "Pause replay"
+                  : "暂停回放"
+                : complete
+                  ? en
+                    ? "Replay again"
+                    : "重新播放"
+                  : en
+                    ? "Play replay"
+                    : "播放回放"
+            }
+            onClick={() => (replay.playing ? replay.pause() : replay.play())}
+          >
+            {replay.playing ? (
+              <Pause size={18} />
+            ) : complete ? (
+              <RotateCcw size={18} />
+            ) : (
+              <Play size={18} />
+            )}
+          </button>
+          <div className="replay-range">
+            <input
+              ref={rangeRef}
+              type="range"
+              min="0"
+              max="1000"
+              step="1"
+              value={Math.round((replay.elapsed / REPLAY_DURATION_MS) * 1000)}
+              aria-label={en ? "Replay year" : "回放年份"}
+              aria-valuetext={String(Math.floor(replay.timeCursorYear))}
+              onPointerDown={replay.pause}
+              onChange={(e) => replay.scrub(Number(e.target.value) / 1000)}
+            />
+            <div>
+              <span>{replay.start}</span>
+              <span>{replay.end}</span>
+            </div>
+          </div>
+          {current && !replay.playing && (
+            <button
+              className="text-button replay-enter"
+              aria-label={en ? "Enter planet" : "进入星球"}
+              onClick={() => {
+                replay.close();
+                useLifeMapStore.getState().setSelectedNode(current.id);
+              }}
+            >
+              {en ? "Enter planet" : "进入星球"} →
+            </button>
+          )}
+          <MusicToggle
+            locale={locale}
+            className="icon-button replay-music-toggle"
+          />
+          {immersive && (
+            <button
+              className="icon-button"
+              aria-label={en ? "Close replay" : "退出回放"}
+              onClick={closeReplayWithFocus}
+            >
+              <X size={17} />
+            </button>
+          )}
+        </div>
+      </section>
+    </>
   );
 }

@@ -1,4 +1,5 @@
 "use client";
+import { useDisplayStore } from "@/store/useDisplayStore";
 
 import { useMemo, useRef } from "react";
 import { useFrame } from "@react-three/fiber";
@@ -63,6 +64,7 @@ export function ConnectionTrails({
 }: {
   visibleNodes: EraNode[];
 }) {
+  const sceneFrame = useDisplayStore((s) => s.sceneFrame);
   const nodes = useLifeMapStore((s) => s.nodes);
   const connections = useLifeMapStore((s) => s.connections);
   const selectedNodeId = useLifeMapStore((s) => s.selectedNodeId);
@@ -71,6 +73,9 @@ export function ConnectionTrails({
   const centerLng = useLifeMapStore((s) => s.centerLng);
 
   const trails = useMemo<Trail[]>(() => {
+    // The story overview has one ordered spine. Extra relationship chords
+    // appear on inspection so they do not cut across its smooth silhouette.
+    if (viewMode === "axis" && !selectedNodeId) return [];
     const nodeMap = new Map(nodes.map((n) => [n.id, n]));
     const birthYear = inferBirthYear(nodes);
     const posOf = (n: EraNode) =>
@@ -81,6 +86,7 @@ export function ConnectionTrails({
         centerLat,
         centerLng,
         nodes,
+        sceneFrame,
       );
 
     const visibleIds = new Set(visibleNodes.map((n) => n.id));
@@ -125,6 +131,7 @@ export function ConnectionTrails({
     viewMode,
     centerLat,
     centerLng,
+    sceneFrame,
   ]);
 
   return (

@@ -50,6 +50,7 @@ export function useMemoryRediscovery(locale: string) {
             map.centerLat,
             map.centerLng,
             map.nodes,
+            display.sceneFrame,
           ),
     );
     try {

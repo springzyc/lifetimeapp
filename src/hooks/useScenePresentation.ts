@@ -6,6 +6,7 @@ import { selectSceneNodes } from "@/lib/scenePresentation";
 import { useReplayStore } from "@/store/useReplayStore";
 
 export function useScenePresentation() {
+  const sceneFrame = useDisplayStore((s) => s.sceneFrame);
   const nodes = useLifeMapStore((s) => s.nodes);
   const selectedId = useLifeMapStore((s) => s.selectedNodeId);
   const replayId = useReplayStore((s) => (s.active ? s.highlightId : null));
@@ -19,12 +20,19 @@ export function useScenePresentation() {
     return () => query.removeEventListener("change", update);
   }, []);
   const overviewNodes = useMemo(
-    () => selectSceneNodes(nodes, density, narrow),
-    [nodes, density, narrow],
+    () => selectSceneNodes(nodes, density, narrow, null, sceneFrame),
+    [nodes, density, narrow, sceneFrame],
   );
   const visibleNodes = useMemo(
-    () => selectSceneNodes(nodes, density, narrow, selectedId ?? replayId),
-    [nodes, density, narrow, selectedId, replayId],
+    () =>
+      selectSceneNodes(
+        nodes,
+        density,
+        narrow,
+        selectedId ?? replayId,
+        sceneFrame,
+      ),
+    [nodes, density, narrow, selectedId, replayId, sceneFrame],
   );
   return { overviewNodes, visibleNodes, narrow };
 }

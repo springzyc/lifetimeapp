@@ -1,5 +1,7 @@
 "use client";
-import { useMemo } from "react";
+import { useMemo, useRef } from "react";
+import { useFrame } from "@react-three/fiber";
+import { useReplayStore } from "@/store/useReplayStore";
 import * as THREE from "three";
 
 /** A thin 3D atmosphere leaves the sphere's dark side and silhouette intact. */
@@ -9,6 +11,8 @@ export function StarGlow({
   personal,
   selected,
   dimmed,
+  reduced,
+  phase = 0,
 }: {
   radius: number;
   color: string;
@@ -16,16 +20,32 @@ export function StarGlow({
   selected: boolean;
   dimmed: boolean;
   reduced: boolean;
+  phase?: number;
 }) {
+  const elapsed = useRef(0);
+  const baseOpacity = dimmed
+    ? 0.025
+    : selected
+      ? 0.38
+      : personal
+        ? 0.18
+        : 0.085;
   const uniforms = useMemo(
     () => ({
       uColor: { value: new THREE.Color(color) },
       uOpacity: {
-        value: dimmed ? 0.025 : selected ? 0.38 : personal ? 0.13 : 0.065,
+        value: baseOpacity,
       },
     }),
-    [color, personal, selected, dimmed],
+    [color, baseOpacity],
   );
+  useFrame((_, delta) => {
+    const moving = !reduced && !useReplayStore.getState().active;
+    if (moving) elapsed.current += Math.min(delta, 0.1);
+    uniforms.uOpacity.value =
+      baseOpacity *
+      (moving ? 1 + Math.sin(elapsed.current * 1.25 + phase) * 0.24 : 1);
+  });
   return (
     <mesh scale={radius * 1.065} raycast={() => {}}>
       <sphereGeometry args={[1, 32, 24]} />

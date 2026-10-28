@@ -1,11 +1,21 @@
 "use client";
 
 import { useReplayStore } from "@/store/useReplayStore";
-import { Suspense, useRef, useEffect, useState } from "react";
+import {
+  Suspense,
+  useRef,
+  useEffect,
+  useLayoutEffect,
+  useState,
+  useMemo,
+} from "react";
 import { Canvas, useFrame, useThree } from "@react-three/fiber";
 import { OrbitControls } from "@react-three/drei";
 import * as THREE from "three";
 import { useScenePresentation } from "@/hooks/useScenePresentation";
+import { storyCamera } from "@/lib/storyScene";
+import { isPersonalMemory, memorySource } from "@/lib/memories";
+import { replayMemories } from "@/lib/lifeReplay";
 import { sceneDprCap } from "@/lib/scenePresentation";
 import type { EraNode } from "@/types/node";
 import { SpacetimeField } from "./SpacetimeField";
@@ -17,7 +27,6 @@ import { CityNodes } from "./CityNodes";
 import { ConnectionTrails } from "./ConnectionTrails";
 import { PlanetTour } from "./PlanetTour";
 import { SceneCaptions } from "./SceneCaptions";
-import { ConstellationGuide } from "./ConstellationGuide";
 import { LifeThread } from "./LifeThread";
 import { BranchTrails } from "./BranchTrails";
 import { FlyoverCamera } from "./FlyoverCamera";
@@ -28,6 +37,8 @@ import { useFlyoverStore } from "@/store/useFlyoverStore";
 import { useDisplayStore } from "@/store/useDisplayStore";
 import { useLifeMapStore } from "@/store/useLifeMapStore";
 import { CAMERA_INITIAL_POSITION, CAMERA_FOV } from "@/lib/constants";
+
+const EMPTY_STORY_FIT: EraNode[] = [];
 
 /** Smoothly flies the camera to cameraTargetPosition set by search/era-chapter clicks. */
 function CameraAnimator() {
@@ -81,7 +92,31 @@ function RenderPolicy({
   const { gl, setFrameloop, invalidate, camera, controls, size } = useThree();
   const reset = useDisplayStore((s) => s.resetCamera);
   const immersive = useDisplayStore((s) => s.immersive);
+  const replayActive = useReplayStore((s) => s.active);
   const mode = useLifeMapStore((s) => s.viewMode);
+  const personalCount = useLifeMapStore(
+    (s) => s.nodes.filter(isPersonalMemory).length,
+  );
+  const fittingNodes = mode === "axis" ? EMPTY_STORY_FIT : overviewNodes;
+  const routeIds = useMemo(
+    () =>
+      (replayActive
+        ? replayMemories(overviewNodes)
+        : overviewNodes.filter(
+            (n) =>
+              isPersonalMemory(n) || memorySource(n) === "era" || n.capsule,
+          )
+      )
+        .map((n) => n.id)
+        .sort(),
+    [overviewNodes, replayActive],
+  );
+  const routeKey = routeIds.join("|");
+  useLayoutEffect(() => {
+    useDisplayStore
+      .getState()
+      .setSceneFrame({ width: size.width, height: size.height, routeIds });
+  }, [size.width, size.height, routeKey]);
   useEffect(() => {
     const sync = () => {
       setFrameloop(
@@ -111,7 +146,27 @@ function RenderPolicy({
   useEffect(() => {
     const state = useLifeMapStore.getState();
     const birth = inferBirthYear(state.nodes);
-    const points = overviewNodes
+    if (mode === "axis") {
+      const fit = storyCamera(
+        state.nodes,
+        { width: size.width, height: size.height, routeIds },
+        immersive,
+        replayActive,
+      );
+      const look = new THREE.Vector3(0, fit.centerY, 0);
+      camera.up.set(0, 1, 0);
+      camera.position.set(0, fit.centerY, fit.distance);
+      camera.lookAt(look);
+      const orbit = controls as unknown as {
+        target?: THREE.Vector3;
+        update?: () => void;
+      };
+      orbit?.target?.copy(look);
+      orbit?.update?.();
+      invalidate();
+      return;
+    }
+    const points = fittingNodes
       .filter((n) => n.position)
       .map(
         (n) =>
@@ -123,6 +178,7 @@ function RenderPolicy({
               state.centerLat,
               state.centerLng,
               state.nodes,
+              { width: size.width, height: size.height },
             ),
           ),
       );
@@ -139,7 +195,7 @@ function RenderPolicy({
     const direction =
       mode === "galaxy"
         ? new THREE.Vector3(0.26, 0.85, 1).normalize()
-        : new THREE.Vector3(0.08, 0.08, 1).normalize();
+        : new THREE.Vector3(0, 0, 1);
     const preferredUp =
       aspect < 1
         ? new THREE.Vector3(mode === "galaxy" ? -0.7 : 0, 1, 0).normalize()
@@ -150,7 +206,7 @@ function RenderPolicy({
     const up = new THREE.Vector3().crossVectors(direction, right).normalize();
     const tanV =
         Math.tan(fov / 2) *
-        Math.max(0.45, (size.height - (immersive ? 88 : 144)) / size.height),
+        Math.max(0.4, (size.height - (immersive ? 112 : 164)) / size.height),
       tanH = Math.tan(fov / 2) * aspect * 0.94;
     let distance = 22;
     for (const point of points) {
@@ -176,13 +232,16 @@ function RenderPolicy({
   }, [
     reset,
     immersive,
+    replayActive,
     mode,
     camera,
     controls,
     invalidate,
     size.width,
     size.height,
-    overviewNodes,
+    fittingNodes,
+    personalCount,
+    routeKey,
   ]);
   return null;
 }
@@ -273,12 +332,7 @@ export function LifeMapCanvas({ locale }: LifeMapCanvasProps) {
         {/* Axis-only ambient: time axis, era bands, empty-year nebula, branch
             trails — their positions are baked in axis space. Galaxy mode swaps
             in the spiral arm + galactic core instead. */}
-        {!isGalaxy && (
-          <>
-            {spaceTime && <ConstellationGuide />}
-            {!replayActive && <BranchTrails locale={locale} />}
-          </>
-        )}
+        {!isGalaxy && <>{!replayActive && <BranchTrails locale={locale} />}</>}
         {isGalaxy && (
           <>
             <GalaxyCore />
@@ -292,7 +346,7 @@ export function LifeMapCanvas({ locale }: LifeMapCanvasProps) {
           nodes={visibleNodes}
           reduced={reduced}
         />
-        {!replayActive && <EraThreads nodes={visibleNodes} />}
+        {!replayActive && isGalaxy && <EraThreads nodes={visibleNodes} />}
         <SceneCaptions nodes={visibleNodes} locale={locale} />
         {!replayActive && <ConnectionTrails visibleNodes={visibleNodes} />}
       </Suspense>

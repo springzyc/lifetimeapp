@@ -74,6 +74,96 @@ function fixture(count = 10, coeval = false) {
     locale: "zh",
   };
 }
+function referenceFixture() {
+  const rows = [
+    [1995, "出生在杭州", "杭州", "warm", 10, 2],
+    [2003, "第一次搬家", "宁波", "cool", 7, 3],
+    [2008, "考上大学，离开家", "北京", "exciting", 10, 4],
+    [2011, "一个人去敦煌", "敦煌", "warm", 10, 1],
+    [2013, "毕业那天下了雨", "北京", "neutral", 7, 5],
+    [2015, "在上海安顿下来", "上海", "warm", 7, 2],
+    [2016, "换了一份喜欢的工作", "上海", "exciting", 7, 3],
+    [2019, "搬进有阳台的房子", "上海", "warm", 4, 1],
+    [2020, "一个人的春天", "上海", "cool", 7, 0],
+    [2022, "开始记下这些事", "上海", "warm", 7, 1],
+    [2026, "开始新的生活", "杭州", "exciting", 10, 2],
+  ];
+  const doc = fixture();
+  doc.nodes = rows.map(
+    ([year, title, city, emotionalTone, importance, count], i) => ({
+      ...doc.nodes[0],
+      id: `reference-${i}`,
+      year,
+      userAge: year - 1995,
+      title,
+      titleEn: title,
+      city,
+      cityEn: city,
+      emotionalTone,
+      importance,
+      people: Array.from({ length: count }, (_, j) => `同行者 ${j + 1}`),
+    }),
+  );
+  doc.nodes.push({
+    ...doc.nodes[0],
+    id: "reference-era",
+    year: 1997,
+    userAge: 2,
+    title: "香港回归那天",
+    source: "era",
+    category: "historical_event",
+    importance: 4,
+  });
+  return doc;
+}
+function sparseFixture(count = 2) {
+  const doc = fixture(10);
+  doc.profile = {
+    ...doc.profile,
+    birthCity: "武汉",
+    currentCity: "武汉",
+    birthCityLat: 30.59,
+    birthCityLng: 114.3,
+  };
+  const rows = [
+    [1995, "出生在武汉", "武汉"],
+    [1995, "1995年上大学", "哈尔滨"],
+    [2008, "留在记忆里的一天", "武汉"],
+    [2015, "搬到另一座城市", "上海"],
+    [2020, "和朋友的一次旅行", "杭州"],
+  ];
+  const personal = rows.slice(0, count).map(([year, title, city], i) => ({
+    ...doc.nodes[0],
+    id: `sparse-personal-${i}`,
+    year,
+    userAge: year - 1995,
+    title,
+    titleEn: title,
+    city,
+    cityEn: city,
+    source: i === 0 ? "confirmed" : "user",
+    emotionalTone: "neutral",
+    importance: 7,
+    people: [],
+  }));
+  const era = doc.nodes.filter((n) => n.source === "era");
+  const capsule = {
+    ...doc.nodes[0],
+    id: "sparse-capsule",
+    year: 2031,
+    userAge: 36,
+    title: "时间胶囊 2031",
+    titleEn: "Time capsule 2031",
+    city: "武汉",
+    cityEn: "Wuhan",
+    capsule: true,
+    capsuleUnlockYear: 2031,
+    importance: 7,
+    emotionalTone: "warm",
+    people: [],
+  };
+  return { ...doc, nodes: [...personal, ...era, capsule] };
+}
 (async () => {
   await fs.mkdir(".tmp/memory-planets", { recursive: true });
   const browser = await chromium.launch({
@@ -87,23 +177,48 @@ function fixture(count = 10, coeval = false) {
     doc,
     viewport = { width: 390, height: 844 },
     reducedMotion = "no-preference",
+    options = {},
   ) {
     const context = await browser.newContext({
       viewport,
-      deviceScaleFactor: 2,
+      deviceScaleFactor: options.mobile ? 921 / 393 : 2,
       reducedMotion,
+      ...(options.mobile
+        ? {
+            isMobile: true,
+            hasTouch: true,
+            userAgent:
+              "Mozilla/5.0 (Linux; Android 14; Mobile) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Mobile Safari/537.36 MicroMessenger/8.0.49",
+          }
+        : {}),
     });
-    await context.addInitScript((doc) => {
-      localStorage.setItem(
-        "startrace-map-v1:guest",
-        JSON.stringify({
-          document: doc,
-          mapId: null,
-          revision: 0,
-          dirty: true,
-        }),
-      );
-    }, doc);
+    await context.addInitScript(
+      ({ doc, density }) => {
+        if (density)
+          localStorage.setItem(
+            "startrace-display",
+            JSON.stringify({
+              state: {
+                eraDensity: density,
+                quality: "auto",
+                spaceTime: true,
+                reducedMotion: false,
+              },
+              version: 0,
+            }),
+          );
+        localStorage.setItem(
+          "startrace-map-v1:guest",
+          JSON.stringify({
+            document: doc,
+            mapId: null,
+            revision: 0,
+            dirty: true,
+          }),
+        );
+      },
+      { doc, density: options.density },
+    );
     const page = await context.newPage();
     page.on("pageerror", (e) => errors.push(e.message));
     page.on("console", (m) => {
@@ -116,10 +231,458 @@ function fixture(count = 10, coeval = false) {
     await page.goto(base + "/zh");
     await page.getByRole("button", { name: "星图", exact: true }).click();
     await page.locator("canvas").waitFor();
+    await page.waitForFunction(() =>
+      [...document.querySelectorAll(".constellation-caption")].some(
+        (el) =>
+          el.dataset.starX && getComputedStyle(el).visibility === "visible",
+      ),
+    );
     await page.waitForTimeout(1500);
     return { context, page };
   }
   try {
+    if (process.argv.includes("--motion")) {
+      const sharp = require("sharp");
+      await fs.mkdir(".tmp/planet-motion", { recursive: true });
+      const raw = (buffer) =>
+        sharp(buffer).removeAlpha().raw().toBuffer({ resolveWithObject: true });
+      for (const reduced of [false, true]) {
+        const { context, page } = await open(
+          sparseFixture(2),
+          { width: 393, height: 772 },
+          reduced ? "reduce" : "no-preference",
+          { mobile: true, density: "curated" },
+        );
+        const stars = await page
+          .locator(".constellation-caption")
+          .evaluateAll((els) =>
+            els.map((el) => ({
+              id: el.dataset.nodeId,
+              x: Number(el.dataset.starX),
+              y: Number(el.dataset.starY),
+              r: Number(el.dataset.starRadius),
+            })),
+          );
+        expect(
+          stars.find((s) => s.id === "sparse-personal-0").r,
+        ).toBeGreaterThan(27);
+        expect(
+          Math.min(
+            ...stars.filter((s) => s.id.startsWith("era-")).map((s) => s.r),
+          ),
+        ).toBeGreaterThan(9);
+        const frames = [];
+        const capture = !reduced ? await context.newCDPSession(page) : null;
+        if (capture) {
+          capture.on("Page.screencastFrame", (frame) => {
+            frames.push({ data: frame.data, time: frame.metadata.timestamp });
+            capture
+              .send("Page.screencastFrameAck", { sessionId: frame.sessionId })
+              .catch(() => {});
+          });
+          await capture.send("Page.startScreencast", {
+            format: "jpeg",
+            quality: 85,
+            maxWidth: 393,
+            maxHeight: 772,
+            everyNthFrame: 1,
+          });
+        }
+        const before = await page.screenshot({
+          path: `.tmp/planet-motion/${reduced ? "reduced" : "moving"}-start.png`,
+        });
+        const a = await raw(before);
+        let sphereChanges = 0,
+          flowChanges = 0;
+        for (let frame = 0; frame < 3; frame++) {
+          await page.waitForTimeout(900);
+          const after = await page.screenshot({
+            path: `.tmp/planet-motion/${reduced ? "reduced" : "moving"}-${frame}.png`,
+          });
+          const b = await raw(after),
+            scale = a.info.width / 393;
+          const personal = stars.find((s) => s.id === "sparse-personal-1");
+          let sphere = 0,
+            flow = 0;
+          for (let y = (80 * scale) | 0; y < a.info.height - 85 * scale; y++)
+            for (let x = 0; x < a.info.width; x++) {
+              const i = (y * a.info.width + x) * a.info.channels;
+              const changed =
+                Math.max(
+                  Math.abs(a.data[i] - b.data[i]),
+                  Math.abs(a.data[i + 1] - b.data[i + 1]),
+                  Math.abs(a.data[i + 2] - b.data[i + 2]),
+                ) > 10;
+              if (!changed) continue;
+              const sx = x / scale,
+                sy = y / scale;
+              if (
+                Math.hypot(sx - personal.x, sy - personal.y) <
+                personal.r * 0.68
+              )
+                sphere++;
+              if (
+                stars.some(
+                  (s) =>
+                    Math.hypot(sx - s.x, sy - s.y) <
+                    s.r * (s.id === "sparse-capsule" ? 2.2 : 1.1) + 4,
+                )
+              )
+                continue;
+              const gold = (d) =>
+                d[i] > d[i + 1] * 1.06 &&
+                d[i + 1] > 90 &&
+                d[i + 2] < d[i + 1] * 0.9;
+              if (gold(a.data) || gold(b.data)) flow++;
+            }
+          sphereChanges = Math.max(sphereChanges, sphere);
+          flowChanges = Math.max(flowChanges, flow);
+        }
+        if (reduced) {
+          expect(sphereChanges).toBe(0);
+          expect(flowChanges).toBe(0);
+        } else {
+          expect(sphereChanges).toBeGreaterThan(100);
+          expect(flowChanges).toBeGreaterThan(25);
+        }
+        const positions = await page
+          .locator('.constellation-caption[data-node-id^="sparse-personal-"]')
+          .evaluateAll((els) =>
+            els.map((el) => ({
+              id: el.dataset.nodeId,
+              x: Number(el.dataset.starX),
+              y: Number(el.dataset.starY),
+            })),
+          );
+        for (const p of positions) {
+          const original = stars.find((s) => s.id === p.id);
+          expect(Math.hypot(p.x - original.x, p.y - original.y)).toBeLessThan(
+            reduced ? 0.25 : 7,
+          );
+        }
+        if (capture) {
+          await capture.send("Page.stopScreencast");
+          await fs.mkdir(".tmp/planet-motion/frames", { recursive: true });
+          const manifest = ["ffconcat version 1.0"];
+          for (let i = 0; i < frames.length; i++) {
+            const name = `frame-${String(i).padStart(4, "0")}.jpg`;
+            await fs.writeFile(
+              `.tmp/planet-motion/frames/${name}`,
+              Buffer.from(frames[i].data, "base64"),
+            );
+            manifest.push(
+              `file '${name}'`,
+              `duration ${Math.max(0.016, (frames[i + 1]?.time ?? frames[i].time + 0.05) - frames[i].time)}`,
+            );
+          }
+          await fs.writeFile(
+            ".tmp/planet-motion/frames/motion.ffconcat",
+            manifest.join("\n"),
+          );
+        }
+        await context.close();
+        results.push({ reduced, sphereChanges, flowChanges });
+      }
+      expect(errors).toEqual([]);
+      console.log(JSON.stringify({ result: "PASS", results, errors }));
+      return;
+    }
+    if (process.argv.includes("--sparse-mobile")) {
+      await fs.mkdir(".tmp/sparse-mobile", { recursive: true });
+      for (const [name, count, width, height, density] of [
+        ["same-year-rich", 2, 393, 772, "expanded"],
+        ["same-year-compact", 2, 360, 740, "curated"],
+        ["single", 1, 393, 772, "curated"],
+        ["empty", 0, 360, 740, "curated"],
+        ["three", 3, 412, 810, "expanded"],
+        ["five", 5, 393, 772, "curated"],
+        ["landscape", 2, 740, 360, "curated"],
+      ]) {
+        if (process.argv.includes("--only-five") && name !== "five") continue;
+        const { context, page } = await open(
+          sparseFixture(count),
+          { width, height },
+          "no-preference",
+          { mobile: true, density },
+        );
+        await page.screenshot({ path: `.tmp/sparse-mobile/${name}.png` });
+        const personal = page.locator(
+          '.constellation-caption[data-node-id^="sparse-personal-"]',
+        );
+        const points = await personal.evaluateAll((els) =>
+          els.map((el) => ({
+            id: el.dataset.nodeId,
+            x: Number(el.dataset.starX),
+            y: Number(el.dataset.starY),
+            r: Number(el.dataset.starRadius),
+          })),
+        );
+        await expect(personal).toHaveCount(count);
+        for (const label of await personal.all()) {
+          await expect(label).toBeVisible();
+          if (height > 600) {
+            const box = await label.boundingBox(),
+              y = Number(await label.getAttribute("data-star-y"));
+            expect(Math.abs(box.y + box.height / 2 - y), name).toBeLessThan(22);
+          }
+        }
+        if (count === 2) {
+          expect(Math.abs(points[0].y - points[1].y)).toBeLessThan(
+            height * 0.42,
+          );
+          expect(
+            Math.hypot(points[0].x - points[1].x, points[0].y - points[1].y),
+          ).toBeGreaterThan(points[0].r + points[1].r + 8);
+        }
+        const contextPoints = await page
+          .locator(".constellation-caption.is-era")
+          .evaluateAll((els) =>
+            els.map((el) => ({
+              id: el.dataset.nodeId,
+              x: Number(el.dataset.starX),
+              y: Number(el.dataset.starY),
+              r: Number(el.dataset.starRadius),
+            })),
+          );
+        expect(contextPoints.length).toBe(density === "expanded" ? 16 : 10);
+        if (height > 600) {
+          const contextLabels = page.locator(
+            ".constellation-caption.is-era:visible",
+          );
+          await expect(contextLabels, name).toHaveCount(1);
+          const contextLabel = await contextLabels.boundingBox();
+          // Context text must not cover the short personal arc.
+          if (count === 2) {
+            expect(contextLabel.width).toBeLessThan(183);
+            expect(
+              await contextLabels.evaluate(
+                (el) => getComputedStyle(el).fontSize,
+              ),
+            ).toBe("11px");
+          }
+        }
+        const left = Math.min(...contextPoints.map((p) => p.x)),
+          right = Math.max(...contextPoints.map((p) => p.x));
+        const xBins = new Set(
+          contextPoints.map((p) =>
+            Math.min(
+              5,
+              Math.floor(((p.x - left) / Math.max(1, right - left)) * 6),
+            ),
+          ),
+        );
+        // Reject two narrow bead columns, without imposing an artificial uniform density.
+        const xs = contextPoints.map((p) => p.x).sort((a, b) => a - b);
+        const squaredError = (values) => {
+          const mean = values.reduce((a, b) => a + b, 0) / values.length;
+          return values.reduce((sum, x) => sum + (x - mean) ** 2, 0);
+        };
+        const twoColumnResidual = Math.sqrt(
+          Math.min(
+            ...xs
+              .slice(1)
+              .map(
+                (_, i) =>
+                  squaredError(xs.slice(0, i + 1)) +
+                  squaredError(xs.slice(i + 1)),
+              ),
+          ) / xs.length,
+        );
+        expect(xBins.size, name).toBeGreaterThanOrEqual(4);
+        expect(
+          twoColumnResidual / Math.max(1, right - left),
+          name,
+        ).toBeGreaterThan(0.07);
+        await expect(
+          page.locator('[data-node-id="sparse-capsule"]'),
+        ).toBeVisible();
+        await expect(
+          page.locator('[data-node-id="sparse-capsule"]'),
+        ).toContainText("2031");
+        await page.screenshot({ path: `.tmp/sparse-mobile/${name}.png` });
+        for (const label of await personal.all())
+          await expect(label).toBeVisible();
+        await expect(
+          page.locator('[data-node-id="sparse-capsule"]'),
+        ).toBeVisible();
+        if (points.length) {
+          await page.touchscreen.tap(points[0].x, points[0].y);
+          await expect(page.locator(".memory-detail")).toHaveAttribute(
+            "data-memory-id",
+            points[0].id,
+          );
+          await page
+            .getByRole("button", { name: "关闭详情", exact: true })
+            .click();
+        }
+        const background = contextPoints
+          .filter(
+            (p) =>
+              p.x > 24 && p.x < width - 24 && p.y > 90 && p.y < height - 90,
+          )
+          .sort(
+            (a, b) =>
+              Math.min(
+                ...points.map((p) => Math.hypot(b.x - p.x, b.y - p.y)),
+                Infinity,
+              ) -
+              Math.min(
+                ...points.map((p) => Math.hypot(a.x - p.x, a.y - p.y)),
+                Infinity,
+              ),
+          )[0];
+        await page.touchscreen.tap(background.x, background.y);
+        await expect(page.locator(".memory-detail")).toHaveAttribute(
+          "data-memory-id",
+          background.id,
+        );
+        await page
+          .getByRole("button", { name: "关闭详情", exact: true })
+          .click();
+        const saved = await page.evaluate(
+          () =>
+            JSON.parse(localStorage.getItem("startrace-map-v1:guest")).document
+              .nodes,
+        );
+        expect(
+          saved.filter((n) => n.source !== "era" && !n.capsule),
+        ).toHaveLength(count);
+        const facts = (nodes) =>
+          nodes.map(({ id, title, year, city, capsule }) => ({
+            id,
+            title,
+            year,
+            city,
+            capsule,
+          }));
+        expect(facts(saved)).toEqual(facts(sparseFixture(count).nodes));
+        results.push({
+          name,
+          personal: count,
+          era: contextPoints.length,
+          horizontalBands: xBins.size,
+          twoColumnResidual: Math.round(twoColumnResidual),
+          span:
+            count === 2
+              ? Math.round(Math.abs(points[0].y - points[1].y))
+              : null,
+        });
+        await context.close();
+      }
+      expect(errors).toEqual([]);
+      console.log(JSON.stringify({ result: "PASS", results, errors }));
+      return;
+    }
+    if (process.argv.includes("--story-reference")) {
+      await fs.mkdir(".tmp/story-reference", { recursive: true });
+      for (const [name, width, height] of [
+        ["phone", 390, 844],
+        ["reference", 578, 775],
+        ["portrait", 1150, 1300],
+        ["desktop", 1440, 960],
+      ]) {
+        const { context, page } = await open(referenceFixture(), {
+          width,
+          height,
+        });
+        const captions = page.locator(
+          ".constellation-caption:not(.is-era):visible",
+        );
+        const count = await captions.count();
+        await page.screenshot({ path: `.tmp/story-reference/${name}-map.png` });
+        expect(count).toBeGreaterThanOrEqual(width === 390 ? 8 : 9);
+        const data = await captions.evaluateAll((els) =>
+          els.map((el) => {
+            const box = el.getBoundingClientRect();
+            return {
+              id: el.dataset.nodeId,
+              x: Number(el.dataset.starX),
+              y: Number(el.dataset.starY),
+              radius: Number(el.dataset.starRadius),
+              align: el.dataset.labelAlign,
+              box: { x: box.x, y: box.y, w: box.width, h: box.height },
+            };
+          }),
+        );
+        const birth = data.find((n) => n.id === "reference-0"),
+          latest = data.find((n) => n.id === "reference-10");
+        expect(birth).toBeTruthy();
+        expect(latest).toBeTruthy();
+        expect(birth.y - latest.y).toBeGreaterThan(height * 0.58);
+        expect(birth.x / width).toBeGreaterThan(0.3);
+        expect(birth.x / width).toBeLessThan(0.5);
+        expect(latest.y).toBeGreaterThan(70);
+        expect(birth.y).toBeLessThan(height - 70);
+        // Spatial composition can put labels on either side. Verify actual
+        // readability rather than requiring the former inward-only pattern.
+        const stars = await page
+          .locator(".constellation-caption")
+          .evaluateAll((els) =>
+            els.map((el) => ({
+              x: Number(el.dataset.starX),
+              y: Number(el.dataset.starY),
+              r: Number(el.dataset.starRadius),
+            })),
+          );
+        for (const label of data)
+          for (const star of stars) {
+            const x = Math.max(
+              label.box.x,
+              Math.min(label.box.x + label.box.w, star.x),
+            );
+            const y = Math.max(
+              label.box.y,
+              Math.min(label.box.y + label.box.h, star.y),
+            );
+            expect(
+              Math.hypot(x - star.x, y - star.y) + 2,
+            ).toBeGreaterThanOrEqual(star.r);
+          }
+        for (const a of data)
+          for (const b of data.filter((b) => b !== a))
+            expect(
+              a.box.x + a.box.w <= b.box.x ||
+                b.box.x + b.box.w <= a.box.x ||
+                a.box.y + a.box.h <= b.box.y ||
+                b.box.y + b.box.h <= a.box.y,
+            ).toBe(true);
+        await page.screenshot({ path: `.tmp/story-reference/${name}-map.png` });
+        await page
+          .getByRole("button", { name: "人生回放", exact: true })
+          .click();
+        const slider = page.getByRole("slider", {
+          name: "回放年份",
+          exact: true,
+        });
+        await slider.focus();
+        await slider.press("End");
+        await page
+          .getByRole("button", { name: "全屏看星图", exact: true })
+          .click();
+        await page.waitForTimeout(1000);
+        await expect(page.locator(".replay-cinematic-year")).toContainText(
+          "2026",
+        );
+        expect(
+          (await page.locator(".life-replay").boundingBox()).height,
+        ).toBeLessThanOrEqual(76);
+        await page.screenshot({
+          path: `.tmp/story-reference/${name}-replay.png`,
+        });
+        results.push({
+          name,
+          captions: count,
+          diameters: data.map((n) => Math.round(n.radius * 2)),
+          inward: data.filter(
+            (n) => n.align === (n.x < width / 2 ? "left" : "right"),
+          ).length,
+        });
+        await context.close();
+      }
+      expect(errors).toEqual([]);
+      console.log(JSON.stringify({ result: "PASS", results, errors }));
+      return;
+    }
     const { context, page } = await open(fixture());
     await page.screenshot({ path: ".tmp/memory-planets/mobile-story.png" });
     expect((await page.locator("canvas").boundingBox()).height).toBe(844);

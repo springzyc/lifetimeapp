@@ -1,5 +1,6 @@
 "use client";
 
+import { useDisplayStore } from "@/store/useDisplayStore";
 import { useRef, useEffect } from "react";
 import { useFrame, useThree } from "@react-three/fiber";
 import * as THREE from "three";
@@ -75,6 +76,7 @@ export function FlyoverCamera() {
         centerLat,
         centerLng,
         useLifeMapStore.getState().nodes,
+        useDisplayStore.getState().sceneFrame,
       ),
     );
 

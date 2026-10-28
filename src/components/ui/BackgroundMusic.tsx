@@ -3,6 +3,7 @@ import { useEffect } from "react";
 import { Loader2, Music2, Pause, Play, Volume2, VolumeX } from "lucide-react";
 import { ambientMusic } from "@/lib/audio/ambientMusic";
 import { useMusicStore } from "@/store/useMusicStore";
+import { useReplayStore } from "@/store/useReplayStore";
 import { useDisplayStore } from "@/store/useDisplayStore";
 import { useLifeMapStore } from "@/store/useLifeMapStore";
 import { useOnboardingStore } from "@/store/useOnboardingStore";
@@ -161,6 +162,7 @@ export function MusicSettings({ locale }: { locale: string }) {
 /** One controller survives view switches; all audible playback starts from a user click. */
 export function BackgroundMusic({ locale }: { locale: string }) {
   const status = useMusicStore((s) => s.status);
+  const replayActive = useReplayStore((s) => s.active);
   const immersive = useDisplayStore((s) => s.immersive);
   const isMap = useLifeMapStore((s) => s.viewMode !== "timeline");
   const complete = useOnboardingStore((s) => s.step === "complete");
@@ -181,7 +183,8 @@ export function BackgroundMusic({ locale }: { locale: string }) {
       unsubscribe();
     };
   }, []);
-  if (!complete || !isMap || (!immersive && status === "off")) return null;
+  if (!complete || !isMap || replayActive || (!immersive && status === "off"))
+    return null;
   return (
     <MusicToggle
       locale={locale}

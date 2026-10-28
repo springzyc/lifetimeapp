@@ -5,6 +5,7 @@ import { useFrame, useThree } from "@react-three/fiber";
 import { useDisplayStore } from "@/store/useDisplayStore";
 import { PlanetBeacon } from "./PlanetBeacon";
 import { StarGlow } from "./StarGlow";
+import { OrbitShimmer } from "./OrbitShimmer";
 import { useSpring, animated, to } from "@react-spring/three";
 import * as THREE from "three";
 import { isReplayMemory } from "@/lib/lifeReplay";
@@ -49,10 +50,18 @@ export function CityNode({
   lightweight = false,
   reduced = false,
 }: CityNodeProps) {
+  const personalCount = useLifeMapStore(
+    (s) => s.nodes.filter(isPersonalMemory).length,
+  );
+  const sceneFrame = useDisplayStore((s) => s.sceneFrame);
   const rootRef = useRef<THREE.Group>(null);
   const readableRef = useRef<THREE.Group>(null);
   const worldPoint = useMemo(() => new THREE.Vector3(), []);
   const meshRef = useRef<THREE.Mesh>(null);
+  const ringRef = useRef<THREE.Group>(null);
+  const moonsRef = useRef<THREE.Group>(null);
+  const motionTime = useRef(0);
+  const hitRef = useRef<THREE.Mesh>(null);
   const floatRef = useRef<THREE.Group>(null);
   const [hovered, setHovered] = useState(false);
   const [squashing, setSquashing] = useState(false);
@@ -94,7 +103,7 @@ export function CityNode({
     personal && !isCapsule
       ? appearance.color
       : node.source === "era"
-        ? blendHex(CATEGORY_COLORS[node.category], "#8BAFCB", 0.55)
+        ? blendHex(CATEGORY_COLORS[node.category], appearance.color, 0.62)
         : CATEGORY_COLORS[node.category];
   const baseSize = nodeBaseRadius(node);
 
@@ -195,17 +204,30 @@ export function CityNode({
       centerLat,
       centerLng,
       peers,
+      sceneFrame,
     );
-  }, [node, viewMode, birthYear, centerLat, centerLng, peers]);
+  }, [node, viewMode, birthYear, centerLat, centerLng, peers, sceneFrame]);
 
   const { basePos } = useSpring({
     basePos: targetPos,
     config: { mass: 1.6, tension: 48, friction: 26 },
-    immediate: reduced,
+    immediate: reduced || viewMode === "axis",
   });
 
-  useFrame((state) => {
+  useFrame((state, delta) => {
     const replay = useReplayStore.getState();
+    if (!reduced && !replay.active) {
+      motionTime.current += Math.min(delta, 0.1);
+      if (meshRef.current)
+        meshRef.current.rotation.y =
+          motionTime.current * (personal ? 0.2 : 0.15);
+      if (moonsRef.current)
+        moonsRef.current.rotation.y = motionTime.current * 0.17;
+      if (ringRef.current)
+        ringRef.current.rotation.z =
+          appearance.tilt * 0.7 +
+          Math.sin(motionTime.current * 0.3 + appearance.seed * 6.28) * 0.05;
+    }
     if (rootRef.current)
       rootRef.current.visible =
         !replay.active ||
@@ -219,15 +241,42 @@ export function CityNode({
         (camera as THREE.PerspectiveCamera).fov,
         size.height,
         personal,
+        viewMode === "axis"
+          ? {
+              width: size.width,
+              height: size.height,
+              importance: node.importance,
+              personalCount,
+            }
+          : undefined,
       );
       readableRef.current.scale.setScalar(radius / baseSize);
+      if (hitRef.current) {
+        let hitScale = personal ? 1.22 : 1.45;
+        if (!personal && viewMode === "axis") {
+          const pixels =
+            (radius * size.height) /
+            (2 *
+              Math.max(1, -worldPoint.z) *
+              Math.tan(
+                ((camera as THREE.PerspectiveCamera).fov * Math.PI) / 360,
+              ));
+          // Context becomes quieter visually while retaining a 44px touch target.
+          hitScale = Math.max(1.3, 22 / pixels);
+        }
+        hitRef.current.scale.setScalar(hitScale);
+      }
     }
-    if (!reduced && floatRef.current && node.position) {
-      const t = state.clock.elapsedTime;
-      floatRef.current.position.x =
-        viewMode === "galaxy"
-          ? Math.sin(t * 0.5 + node.position[2] * 1.3) * 0.06
-          : 0;
+    if (floatRef.current) {
+      const t = motionTime.current,
+        phase = appearance.seed * Math.PI * 2;
+      if (!reduced && !replay.active)
+        floatRef.current.position.set(
+          Math.sin(t * 0.7 + phase) * baseSize * 0.07,
+          Math.sin(t * 0.95 + phase) * baseSize * 0.1,
+          Math.sin(t * 0.5 + phase) * baseSize * 0.04,
+        );
+      else floatRef.current.position.set(0, 0, 0);
     }
   });
 
@@ -246,20 +295,21 @@ export function CityNode({
       }
     >
       <group ref={readableRef}>
-        {(isTouring || isRediscovered || isReplayFocus) && (
-          <PlanetBeacon radius={baseSize} reduced={reduced} />
-        )}
-        <StarGlow
-          radius={baseSize}
-          color={personal ? color : blendedColor}
-          personal={personal}
-          selected={isSelected || isTouring || isReplayFocus}
-          dimmed={isDimmed}
-          reduced={reduced}
-        />
-
-        {/* Separate orbital drift from the interaction scale. */}
         <group ref={floatRef}>
+          {(isTouring || isRediscovered || isReplayFocus) && (
+            <PlanetBeacon radius={baseSize} reduced={reduced} />
+          )}
+          <StarGlow
+            radius={baseSize}
+            color={personal ? color : blendedColor}
+            personal={personal}
+            selected={isSelected || isTouring || isReplayFocus}
+            dimmed={isDimmed}
+            reduced={reduced}
+            phase={appearance.seed * Math.PI * 2}
+          />
+
+          {/* Separate orbital drift from the interaction scale. */}
           {/* Squash wrapper — Y axis compresses on click then bounces back */}
           <animated.group scale-y={squashY}>
             {/* Lit, textured spheres retain depth on the lightweight renderer. */}
@@ -269,7 +319,8 @@ export function CityNode({
                 e.stopPropagation();
                 setHovered(true);
                 setHoveredNode(node.id);
-                document.body.style.cursor = "grab";
+                document.body.style.cursor =
+                  viewMode === "axis" ? "pointer" : "grab";
               }}
               onPointerOut={() => {
                 if (dragState.current.active) return;
@@ -280,10 +331,13 @@ export function CityNode({
               onPointerDown={(e) => {
                 e.stopPropagation();
                 dragState.current = {
-                  active: true,
+                  active: viewMode !== "axis",
                   startX: e.clientX,
                   startY: e.clientY,
                 };
+                // Story planets stay on their shared spine during a gesture.
+                // Their original elastic drag remains available in the galaxy.
+                if (viewMode === "axis") return;
                 document.body.style.cursor = "grabbing";
                 window.addEventListener("pointermove", onDragMoveRef.current);
                 window.addEventListener("pointerup", onDragEndRef.current);
@@ -306,60 +360,93 @@ export function CityNode({
             >
               <mesh ref={meshRef} name={`memory-sphere:${node.id}`}>
                 <sphereGeometry
-                  args={[1, lightweight ? 24 : 40, lightweight ? 20 : 32]}
+                  args={[1, lightweight ? 32 : 40, lightweight ? 24 : 32]}
                 />
                 <PlanetMaterial
                   color={isCapsule ? "#E8C681" : color}
                   appearance={appearance}
+                  story={viewMode === "axis"}
+                  future={isCapsule}
+                  context={memorySource(node) === "era"}
                   dimmed={isDimmed}
                   inferred={memorySource(node) === "inferred"}
                   active={isTouring || isSelected || isReplayFocus}
                 />
               </mesh>
+              {((personal && !appearance.ring) ||
+                (!personal &&
+                  node.importance >= 7 &&
+                  appearance.seed > 0.58)) && (
+                <group rotation={[1.0, 0.18, appearance.tilt]}>
+                  <OrbitShimmer
+                    color={color}
+                    phase={appearance.seed * 6.28}
+                    reduced={reduced}
+                    dimmed={isDimmed}
+                  />
+                </group>
+              )}
               {appearance.ring && (
-                <group rotation={[1.05 + appearance.tilt, 0.18, -0.2]}>
+                <group
+                  ref={ringRef}
+                  rotation={[
+                    1.24 + appearance.tilt * 0.35,
+                    0.12,
+                    appearance.tilt * 0.7,
+                  ]}
+                >
                   <mesh raycast={() => {}}>
-                    <ringGeometry args={[1.35, 1.8, lightweight ? 48 : 80]} />
+                    <ringGeometry args={[1.48, 1.78, lightweight ? 48 : 80]} />
                     <meshBasicMaterial
                       color={color}
                       transparent
-                      opacity={isDimmed ? 0.18 : 0.5}
+                      opacity={isDimmed ? 0.035 : 0.1}
                       side={THREE.DoubleSide}
                       depthWrite={false}
                     />
                   </mesh>
+                  <OrbitShimmer
+                    inner={1.71}
+                    outer={1.76}
+                    color={color}
+                    phase={appearance.seed * 6.28}
+                    reduced={reduced}
+                    dimmed={isDimmed}
+                  />
                   <mesh raycast={() => {}}>
-                    <ringGeometry args={[1.88, 1.91, 64]} />
+                    <ringGeometry args={[2.04, 2.065, 80]} />
                     <meshBasicMaterial
                       color={color}
                       transparent
-                      opacity={0.26}
+                      opacity={isDimmed ? 0.06 : 0.25}
                       side={THREE.DoubleSide}
                       depthWrite={false}
                     />
                   </mesh>
                 </group>
               )}
-              {Array.from({ length: appearance.moons }, (_, i) => {
-                const angle = appearance.seed * Math.PI * 2 + i * 2.39996;
-                return (
-                  <mesh
-                    key={i}
-                    name={`memory-moon:${node.id}:${i}`}
-                    position={[
-                      Math.cos(angle) * 1.95,
-                      Math.sin(angle) * 0.9,
-                      Math.sin(angle) * 1.45,
-                    ]}
-                    raycast={() => {}}
-                  >
-                    <sphereGeometry args={[0.13 + i * 0.015, 12, 8]} />
-                    <meshStandardMaterial color="#B7C5D2" roughness={0.8} />
-                  </mesh>
-                );
-              })}
+              <group ref={moonsRef}>
+                {Array.from({ length: appearance.moons }, (_, i) => {
+                  const angle = appearance.seed * Math.PI * 2 + i * 2.39996;
+                  return (
+                    <mesh
+                      key={i}
+                      name={`memory-moon:${node.id}:${i}`}
+                      position={[
+                        Math.cos(angle) * 1.95,
+                        Math.sin(angle) * 0.9,
+                        Math.sin(angle) * 1.45,
+                      ]}
+                      raycast={() => {}}
+                    >
+                      <sphereGeometry args={[0.07 + i * 0.007, 12, 8]} />
+                      <meshStandardMaterial color="#B7C5D2" roughness={0.8} />
+                    </mesh>
+                  );
+                })}
+              </group>
               {/* Invisible touch target. It shares the same click handlers as the sphere. */}
-              <mesh scale={personal ? 1.22 : 1.45}>
+              <mesh ref={hitRef} scale={personal ? 1.22 : 1.45}>
                 <sphereGeometry args={[1, 12, 10]} />
                 <meshBasicMaterial
                   transparent
@@ -383,58 +470,78 @@ function PlanetMaterial({
   inferred,
   active,
   appearance,
+  story,
+  future,
+  context,
 }: {
   color: string;
   dimmed: boolean;
   inferred: boolean;
   active: boolean;
   appearance: ReturnType<typeof planetAppearance>;
+  story: boolean;
+  future: boolean;
+  context: boolean;
 }) {
   const uniforms = useMemo(
     () => ({
       uColor: { value: new THREE.Color(color) },
       uDim: { value: dimmed ? 0.4 : 1 },
       uActive: { value: active ? 1 : 0 },
+      uStory: { value: story ? 1 : 0 },
+      uFuture: { value: future ? 1 : 0 },
+      uContext: { value: context && story ? 1 : 0 },
       uSeed: { value: appearance.seed },
       uPattern: { value: appearance.pattern },
       uBands: { value: appearance.bands },
       uTilt: { value: appearance.tilt },
     }),
-    [color, dimmed, active, appearance],
+    [color, dimmed, active, appearance, story, future, context],
   );
   return (
     <shaderMaterial
       wireframe={inferred}
       uniforms={uniforms}
       vertexShader={`
+        uniform float uStory;
         varying vec3 vNormal, vLocal, vView, vLight;
         void main(){
           vNormal=normalize(normalMatrix*normal);vLocal=normal;
-          vLight=mat3(viewMatrix)*normalize(vec3(-.8,.65,.9));
+          vLight=mix(mat3(viewMatrix)*normalize(vec3(-.8,.65,.9)),normalize(vec3(-.62,.56,.57)),uStory);
           vec4 mv=modelViewMatrix*vec4(position,1.);
           vView=normalize(-mv.xyz);gl_Position=projectionMatrix*mv;
         }
       `}
       fragmentShader={`
-        uniform vec3 uColor; uniform float uDim,uActive,uSeed,uPattern,uBands,uTilt;
+        uniform vec3 uColor; uniform float uDim,uActive,uSeed,uPattern,uBands,uTilt,uFuture,uContext;
         varying vec3 vNormal, vLocal, vView, vLight;
         void main(){
           vec3 n=normalize(vNormal), light=normalize(vLight), view=normalize(vView);
           float ndl=dot(n,light);
           float diffuse=max(0.,ndl);
-          float spec=pow(max(0.,dot(n,normalize(light+view))),48.);
-          float rim=pow(1.-max(0.,dot(n,view)),4.);
-          float latitude=vLocal.y*cos(uTilt)+vLocal.x*sin(uTilt);
-          float wave=sin(latitude*uBands*3.14159+sin(vLocal.z*6.+uSeed*30.)*.55);
-          float clouds=sin(vLocal.x*8.+uSeed*20.)*sin(vLocal.z*7.+latitude*5.);
-          float grain=sin(vLocal.x*39.+vLocal.z*23.)*sin(latitude*31.);
-          float detail=uPattern<.5 ? wave*.18 : (uPattern<1.5 ? wave*.12+clouds*.12 : clouds*.2);
-          vec3 surface=uColor*(.95+detail+grain*.018);
-          surface=mix(surface,vec3(.89,.85,.74),smoothstep(.58,.93,wave)*.1);
-          vec3 lit=surface*(.055+diffuse*.97);
-          vec3 result=lit+vec3(1.,.94,.83)*spec*.38
-            +vec3(.18,.29,.39)*rim*.14;
-          gl_FragColor=vec4((result+surface*uActive*.15)*uDim,1.);
+          float spec=pow(max(0.,dot(n,normalize(light+view))),64.);
+          float facing=max(0.,dot(n,view));
+          float rim=pow(1.-facing,5.);
+          float latitude=vLocal.y*cos(uTilt)+vLocal.x*sin(uTilt)+vLocal.z*.12;
+          float longitude=atan(vLocal.z,vLocal.x)+uSeed*5.;
+          float warp=sin(longitude*3.+latitude*6.)*.045+sin(longitude*7.+uSeed*21.)*.018;
+          float belt=sin((latitude+warp)*uBands*4.2+uSeed*15.);
+          float fine=sin((latitude+warp*.4)*uBands*12.+uSeed*50.);
+          float band=smoothstep(-.42,.55,belt);
+          vec3 cream=mix(uColor,vec3(.88,.83,.70),.10);
+          vec3 surface=mix(uColor*.80,cream*1.06,.25+band*.5)*(1.+fine*.022);
+          float storm=exp(-pow((vLocal.x-.22)/.16,2.)-pow((latitude+.16)/.075,2.))*smoothstep(0.,.4,vLocal.z);
+          surface=mix(surface,uColor*.6,storm*.28*step(1.5,uPattern));
+          float etch=pow(.5+.5*sin(longitude*12.),18.)*.06;
+          surface=mix(surface,uColor*(.9+etch),uFuture*.32);
+          float daylight=smoothstep(-.10,.12,ndl);
+          vec3 lit=surface*(.035+diffuse*1.08)*(.78+.22*sqrt(facing));
+          lit=mix(lit*.65,lit,daylight);
+          vec3 edge=mix(uColor,vec3(.82,.88,.96),.45);
+          vec3 result=lit+vec3(1.,.94,.83)*spec*.10
+            +edge*rim*smoothstep(-.1,.45,ndl)*.48;
+          result*=mix(1.,.64,uContext*(1.-uActive));
+          gl_FragColor=vec4((result+surface*uActive*(.02+diffuse*.12))*uDim,1.);
           #include <tonemapping_fragment>
           #include <colorspace_fragment>
         }

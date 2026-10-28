@@ -17,6 +17,7 @@ export function PlanetTour({
   nodes: EraNode[];
   reduced: boolean;
 }) {
+  const sceneFrame = useDisplayStore((s) => s.sceneFrame);
   const { camera, controls, size } = useThree();
   const immersive = useDisplayStore((s) => s.immersive);
   const orbiting = useDisplayStore((s) => s.orbiting),
@@ -42,10 +43,11 @@ export function PlanetTour({
             centerLat,
             centerLng,
             allNodes,
+            sceneFrame,
           ),
         ),
       }));
-  }, [nodes, allNodes, viewMode, centerLat, centerLng]);
+  }, [nodes, allNodes, viewMode, centerLat, centerLng, sceneFrame]);
   const elapsed = useRef(0),
     last = useRef(-1),
     center = useRef(new THREE.Vector3()),

@@ -1,4 +1,5 @@
 "use client";
+import { useDisplayStore } from "@/store/useDisplayStore";
 
 import { useMemo, useRef } from "react";
 import { useFrame } from "@react-three/fiber";
@@ -231,6 +232,7 @@ function BranchGroup({ branch, locale }: { branch: Branch; locale: string }) {
 }
 
 export function BranchTrails({ locale }: { locale: string }) {
+  const sceneFrame = useDisplayStore((s) => s.sceneFrame);
   const branches = useBranchStore((s) => s.branches);
   const { nodes, centerLat, centerLng } = useLifeMapStore();
   const visible = useMemo(
@@ -245,9 +247,10 @@ export function BranchTrails({ locale }: { locale: string }) {
             centerLat,
             centerLng,
             nodes,
+            sceneFrame,
           ),
         ),
-    [branches, nodes, centerLat, centerLng],
+    [branches, nodes, centerLat, centerLng, sceneFrame],
   );
 
   if (!visible.length) return null;

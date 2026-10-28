@@ -2,6 +2,7 @@ import type { Branch } from "@/types/branch";
 import type { EraNode } from "@/types/node";
 import { memorySource } from "./memories";
 import { stableSeed } from "./planetAppearance";
+import { storyScenePosition, type SceneFrame } from "./storyScene";
 
 type Point = [number, number, number];
 const yearCache = new WeakMap<
@@ -90,7 +91,10 @@ export function nodeScenePosition(
   centerLat: number,
   centerLng: number,
   peers?: EraNode[],
+  frame?: SceneFrame,
 ): Point {
+  if (mode === "axis" && frame)
+    return storyScenePosition(node, peers ?? [node], birthYear, frame);
   const era = memorySource(node) === "era";
   const age = node.year - birthYear;
   // Fixed years per turn: neither the calendar nor unrelated records move old stars.
@@ -126,9 +130,18 @@ export function branchSceneView(
   centerLat: number,
   centerLng: number,
   peers?: EraNode[],
+  frame?: SceneFrame,
 ): Branch {
   const origin = anchor
-    ? nodeScenePosition(anchor, "axis", birthYear, centerLat, centerLng, peers)
+    ? nodeScenePosition(
+        anchor,
+        "axis",
+        birthYear,
+        centerLat,
+        centerLng,
+        peers,
+        frame,
+      )
     : [
         branch.anchorPosition[0],
         57 + (branch.anchorPosition[1] - 57) * 0.72,

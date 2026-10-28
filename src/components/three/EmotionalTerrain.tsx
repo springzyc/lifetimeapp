@@ -1,4 +1,5 @@
 "use client";
+import { useDisplayStore } from "@/store/useDisplayStore";
 
 import { useRef, useMemo } from "react";
 import { useFrame } from "@react-three/fiber";
@@ -68,6 +69,7 @@ function RippleRing({
 }
 
 export function EmotionalTerrain({ nodes }: { nodes: EraNode[] }) {
+  const sceneFrame = useDisplayStore((s) => s.sceneFrame);
   const { nodes: allNodes, viewMode, centerLat, centerLng } = useLifeMapStore();
   const birthYear = inferBirthYear(allNodes);
 
@@ -84,9 +86,10 @@ export function EmotionalTerrain({ nodes }: { nodes: EraNode[] }) {
             centerLat,
             centerLng,
             allNodes,
+            sceneFrame,
           ),
         })),
-    [nodes, allNodes, viewMode, birthYear, centerLat, centerLng],
+    [nodes, allNodes, viewMode, birthYear, centerLat, centerLng, sceneFrame],
   );
 
   if (!positioned.length) return null;

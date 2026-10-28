@@ -1,7 +1,10 @@
 import { create } from "zustand";
 import { persist } from "zustand/middleware";
 import type { EraDensity } from "@/lib/scenePresentation";
+import type { SceneFrame } from "@/lib/storyScene";
 interface DisplayState {
+  sceneFrame: SceneFrame;
+  setSceneFrame: (frame: SceneFrame) => void;
   chapterIds: string[] | null;
   setChapter: (ids: string[] | null) => void;
   rediscoveryNodeId: string | null;
@@ -28,6 +31,15 @@ interface DisplayState {
 export const useDisplayStore = create<DisplayState>()(
   persist(
     (set) => ({
+      sceneFrame: { width: 390, height: 844 },
+      setSceneFrame: (frame) =>
+        set((s) =>
+          s.sceneFrame.width === frame.width &&
+          s.sceneFrame.height === frame.height &&
+          s.sceneFrame.routeIds?.join("|") === frame.routeIds?.join("|")
+            ? s
+            : { sceneFrame: frame },
+        ),
       chapterIds: null,
       setChapter: (chapterIds) => set({ chapterIds }),
       rediscoveryNodeId: null,

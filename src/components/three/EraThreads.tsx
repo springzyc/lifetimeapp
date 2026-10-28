@@ -1,4 +1,5 @@
 "use client";
+import { useDisplayStore } from "@/store/useDisplayStore";
 import type { EraNode } from "@/types/node";
 import { useMemo } from "react";
 import { Line } from "@react-three/drei";
@@ -9,6 +10,7 @@ import { inferBirthYear } from "@/lib/galaxyLayout";
 import { memorySource } from "@/lib/memories";
 /** Public events follow one outer chronological lane, without implying personal causation. */
 export function EraThreads({ nodes }: { nodes: EraNode[] }) {
+  const sceneFrame = useDisplayStore((s) => s.sceneFrame);
   const {
     nodes: allNodes,
     viewMode,
@@ -32,6 +34,7 @@ export function EraThreads({ nodes }: { nodes: EraNode[] }) {
             centerLat,
             centerLng,
             allNodes,
+            sceneFrame,
           ),
         ),
     );
@@ -40,7 +43,7 @@ export function EraThreads({ nodes }: { nodes: EraNode[] }) {
       false,
       "centripetal",
     ).getPoints(Math.min(240, era.length * 16));
-  }, [nodes, allNodes, viewMode, centerLat, centerLng]);
+  }, [nodes, allNodes, viewMode, centerLat, centerLng, sceneFrame]);
   if (points.length < 2) return null;
   return (
     <Line
